@@ -23,7 +23,8 @@ import { TriagePage } from "../src/pages/TriagePage";
 describe("honest pages", () => {
   it("names EmailCaptain and shows the charging banner without a pay button", () => {
     render(<LandingPage />);
-    expect(screen.getByRole("heading", { name: PRODUCT_NAME })).toBeTruthy();
+    expect(screen.getByText(PRODUCT_NAME)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /your mailbox/i })).toBeTruthy();
     render(<BillingPage />);
     expect(screen.getByText(CHARGING_BANNER)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /pay|subscribe|charged/i })).toBeNull();

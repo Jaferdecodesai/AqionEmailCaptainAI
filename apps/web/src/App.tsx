@@ -1,25 +1,27 @@
 import { useEffect, useState } from "react";
 import { SIGN_IN_UNCONFIGURED_COPY } from "@emailcapain/domain";
-import { loadWorkspace, postJson, unconfiguredWorkspace, type WorkspaceSnapshot } from "./api/client";
+import { loadWorkspace, postJson, unconfiguredWorkspace, type MessageSnapshot, type WorkspaceSnapshot } from "./api/client";
 import { GraffitiEmblem } from "./brand/GraffitiEmblem";
 import { BillingPage } from "./pages/BillingPage";
 import { CleanupPage } from "./pages/CleanupPage";
 import { ConsentPage } from "./pages/ConsentPage";
 import { DraftPage } from "./pages/DraftPage";
+import { LandingPage } from "./pages/LandingPage";
 import { MailboxesPage } from "./pages/MailboxesPage";
 import { RemindersPage } from "./pages/RemindersPage";
 import { RulesPage } from "./pages/RulesPage";
-import { TriagePage } from "./pages/TriagePage";
 
-const LINKS = [
-  ["/", "Inbox"],
+const WORKSPACE = [
+  ["/inbox", "Inbox"],
   ["/cleanup", "Cleanup"],
   ["/reminders", "Reminders"],
-  ["/draft", "Draft"],
+  ["/drafts", "Drafts"],
   ["/rules", "Rules"],
   ["/mailboxes", "Mailboxes"],
-  ["/billing", "Billing"],
+  ["/settings", "Settings"],
 ] as const;
+
+const CATEGORIES = ["all", "needs_reply", "important", "later", "newsletters", "notifications"] as const;
 
 function usePath(): [string, (next: string) => void] {
   const [path, setPath] = useState(() => (typeof window === "undefined" ? "/" : window.location.pathname));
@@ -28,13 +30,7 @@ function usePath(): [string, (next: string) => void] {
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
-  return [
-    path,
-    (next) => {
-      window.history.pushState({}, "", next);
-      setPath(next);
-    },
-  ];
+  return [path, (next) => { window.history.pushState({}, "", next); setPath(next); }];
 }
 
 export function App() {
@@ -42,7 +38,8 @@ export function App() {
   const [snapshot, setSnapshot] = useState<WorkspaceSnapshot>(unconfiguredWorkspace());
   const [providerDraftId, setProviderDraftId] = useState<string | null>(null);
   const [consentGranted, setConsentGranted] = useState(false);
-  const [category, setCategory] = useState("all");
+  const [category, setCategory] = useState<(typeof CATEGORIES)[number]>("all");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   useEffect(() => {
     loadWorkspace(fetch)
@@ -58,124 +55,176 @@ export function App() {
   );
   const provider = connected?.provider === "outlook" ? "outlook" : "gmail";
   const messages = category === "all" ? snapshot.messages : snapshot.messages.filter((message) => message.category === category);
-  const nav = (href: string, label: string) => (
-    <a
-      key={href}
-      href={href}
-      aria-current={path === href ? "page" : undefined}
-      onClick={(event) => {
-        event.preventDefault();
-        go(href);
-      }}
-    >
+  const selected = snapshot.messages.find((message) => message.id === selectedId) ?? null;
+  const route = path === "/draft" ? "/drafts" : path === "/billing" ? "/settings" : path;
+
+  const link = (href: string, label: string) => (
+    <a key={href} href={href} aria-current={route === href ? "page" : undefined} onClick={(event) => { event.preventDefault(); go(href); }}>
       {label}
     </a>
   );
 
+  if (route === "/") {
+    return <LandingPage signInConfigured={snapshot.authConfigured} onNavigate={go} />;
+  }
+
   return (
-    <div className="shell">
-      <header className="topbar">
+    <div className="app-shell">
+      <header className="app-bar">
         <a className="brand" href="/" onClick={(event) => { event.preventDefault(); go("/"); }}>
-          <GraffitiEmblem size={28} />
+          <GraffitiEmblem size={26} />
           <span>EmailCaptain</span>
         </a>
-        <nav className="nav" aria-label="Main">{LINKS.map(([href, label]) => nav(href, label))}</nav>
-        <span className="muted mono"><span className="status-dot" /> {snapshot.authConfigured ? "Workspace" : "Sign-in required"}</span>
+        <nav className="app-nav" aria-label="Workspace">{WORKSPACE.map(([href, label]) => link(href, label))}</nav>
       </header>
-      <main className="main">
-        {path === "/" || path === "/mailboxes" ? (
-          <>
-            <p className="eyebrow">Workspace</p>
-            <h1>Inbox</h1>
-            {snapshot.authConfigured ? null : <p>{SIGN_IN_UNCONFIGURED_COPY}</p>}
-            <p className="lede">Charging is off. Assistance is off. Nothing here is a connected mailbox until the provider says so.</p>
-          </>
-        ) : null}
-        {path === "/billing" || path === "/" ? <BillingPage /> : null}
-        {path === "/" || path === "/mailboxes" ? (
-          <MailboxesPage
-            oauthMode={snapshot.authConfigured ? snapshot.oauthMode : "unconfigured"}
-            mailboxes={snapshot.mailboxes}
-            onConnect={(next) => {
-              void postJson(fetch, `/api/mailboxes/${next}/start`).then(async (response) => {
-                if (!response.ok) return;
-                const body = (await response.json()) as { authorizationUrl?: string };
-                if (body.authorizationUrl) window.location.assign(body.authorizationUrl);
-              });
-            }}
-            onDisconnect={(mailbox) => {
-              if (!mailbox.id) return;
-              void postJson(fetch, `/api/mailboxes/${mailbox.id}/disconnect`).then(() => loadWorkspace(fetch).then(setSnapshot));
-            }}
-          />
-        ) : null}
-        {path === "/" ? (
-          <>
-            <div className="chip-row" aria-label="Categories">
-              {["all", "needs_reply", "important", "later", "newsletters", "notifications"].map((item) => (
-                <button key={item} type="button" className="ghost" aria-pressed={category === item} onClick={() => setCategory(item)}>
-                  {item === "all" ? "All" : item.replace("_", " ")}
-                </button>
-              ))}
-            </div>
-            <TriagePage
+      <div className="workspace">
+        <aside className="side-card" aria-label="Accounts and categories">
+          <p className="side-label">Accounts</p>
+          {snapshot.mailboxes.filter((mailbox) => mailbox.provider !== "hostinger").map((mailbox) => (
+            <a key={`${mailbox.provider}-${mailbox.id ?? "slot"}`} href="/mailboxes" onClick={(event) => { event.preventDefault(); go("/mailboxes"); }}>
+              {mailbox.emailAddress || mailbox.provider}
+            </a>
+          ))}
+          <p className="side-label">Categories</p>
+          {CATEGORIES.map((item) => (
+            <button key={item} type="button" aria-pressed={category === item} onClick={() => { setCategory(item); go("/inbox"); }}>
+              {item === "all" ? "All" : item.replaceAll("_", " ")}
+            </button>
+          ))}
+        </aside>
+        <div>
+          {route === "/inbox" ? (
+            <InboxScreen
               messages={messages}
+              selected={selected}
+              onSelect={setSelectedId}
+              onOpenDraft={() => go("/drafts")}
               onTrash={connected?.id ? (messageId) => void postJson(fetch, `/api/mailboxes/${connected.id}/messages/${messageId}/trash`) : undefined}
               onUndo={connected?.id ? (messageId) => void postJson(fetch, `/api/mailboxes/${connected.id}/messages/${messageId}/undo-trash`) : undefined}
               onArchive={connected?.id ? (messageId) => void postJson(fetch, `/api/mailboxes/${connected.id}/messages/${messageId}/archive`) : undefined}
               onSuggest={connected?.id ? (messageId) => void postJson(fetch, `/api/mailboxes/${connected.id}/messages/${messageId}/category`, {}) : undefined}
+              onConnect={() => go("/mailboxes")}
             />
-          </>
-        ) : null}
-        {path === "/cleanup" ? <CleanupPage mailboxId={connected?.id} /> : null}
-        {path === "/rules" ? <RulesPage mailboxId={connected?.id} /> : null}
-        {path === "/reminders" ? (
-          <RemindersPage
-            reminders={snapshot.reminders}
-            onCreate={
-              snapshot.authConfigured
-                ? (note) => {
-                    void postJson(fetch, "/api/reminders", { mailboxId: connected?.id ?? "", providerMessageId: "", note }).then(() => loadWorkspace(fetch).then(setSnapshot));
-                  }
-                : undefined
-            }
-            onManualCancel={
-              snapshot.authConfigured
-                ? (id) => {
-                    void fetch(`/api/reminders/${id}`, {
-                      method: "PATCH",
-                      credentials: "same-origin",
-                      headers: { "content-type": "application/json" },
-                      body: JSON.stringify({ status: "cancelled", mode: "manual" }),
-                    }).then(() => loadWorkspace(fetch).then(setSnapshot));
-                  }
-                : undefined
-            }
-          />
-        ) : null}
-        {path === "/draft" || path === "/" ? (
-          <DraftPage
-            provider={provider}
-            assistanceEnabled={false}
-            providerDraftId={providerDraftId}
-            bodyConsentGranted={consentGranted}
-            onConsentChange={(accepted) => {
-              if (!accepted) return;
-              setConsentGranted(true);
-              void postJson(fetch, "/api/consent", { accepted: true });
-            }}
-            onSave={connected?.id ? (text) => {
-              void postJson(fetch, `/api/mailboxes/${connected.id}/drafts`, { from: connected.emailAddress, to: [connected.emailAddress], subject: "Draft", text }, { "idempotency-key": crypto.randomUUID() }).then(async (response) => {
-                if (!response.ok) return;
-                const body = (await response.json()) as { providerDraftId?: string };
-                if (body.providerDraftId) setProviderDraftId(body.providerDraftId);
-              });
-            } : undefined}
-          />
-        ) : null}
-        {path === "/" ? <ConsentPage /> : null}
-      </main>
-      <nav className="tabbar" aria-label="Mobile" aria-hidden="true">{LINKS.slice(0, 5).map(([href, label]) => nav(href, label))}</nav>
+          ) : null}
+          {route === "/cleanup" ? <CleanupPage mailboxId={connected?.id} /> : null}
+          {route === "/rules" ? <RulesPage mailboxId={connected?.id} /> : null}
+          {route === "/reminders" ? (
+            <RemindersPage
+              reminders={snapshot.reminders}
+              onCreate={snapshot.authConfigured ? (note) => { void postJson(fetch, "/api/reminders", { mailboxId: connected?.id ?? "", providerMessageId: selected?.providerMessageId ?? "", note }).then(() => loadWorkspace(fetch).then(setSnapshot)); } : undefined}
+              onManualCancel={snapshot.authConfigured ? (id) => { void fetch(`/api/reminders/${id}`, { method: "PATCH", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ status: "cancelled", mode: "manual" }) }).then(() => loadWorkspace(fetch).then(setSnapshot)); } : undefined}
+            />
+          ) : null}
+          {route === "/drafts" ? (
+            selected || providerDraftId ? (
+              <DraftPage
+                provider={provider}
+                assistanceEnabled={false}
+                providerDraftId={providerDraftId}
+                bodyConsentGranted={consentGranted}
+                onConsentChange={(accepted) => {
+                  if (!accepted) return;
+                  setConsentGranted(true);
+                  void postJson(fetch, "/api/consent", { accepted: true });
+                }}
+                onSave={connected?.id ? (text) => {
+                  void postJson(fetch, `/api/mailboxes/${connected.id}/drafts`, { from: connected.emailAddress, to: [connected.emailAddress], subject: selected?.subject ?? "Draft", text, inReplyTo: selected?.providerMessageId }, { "idempotency-key": crypto.randomUUID() }).then(async (response) => {
+                    if (!response.ok) return;
+                    const body = (await response.json()) as { providerDraftId?: string };
+                    if (body.providerDraftId) setProviderDraftId(body.providerDraftId);
+                  });
+                } : undefined}
+              />
+            ) : (
+              <section className="panel empty">
+                <h2>Drafts</h2>
+                <p>Select a message in Inbox before writing. The editor stays on this screen.</p>
+                <button type="button" className="solid" onClick={() => go("/inbox")}>Back to Inbox</button>
+              </section>
+            )
+          ) : null}
+          {route === "/mailboxes" ? (
+            <MailboxesPage
+              oauthMode={snapshot.authConfigured ? snapshot.oauthMode : "unconfigured"}
+              mailboxes={snapshot.mailboxes}
+              onConnect={(next) => {
+                void postJson(fetch, `/api/mailboxes/${next}/start`).then(async (response) => {
+                  if (!response.ok) return;
+                  const body = (await response.json()) as { authorizationUrl?: string };
+                  if (body.authorizationUrl) window.location.assign(body.authorizationUrl);
+                });
+              }}
+              onDisconnect={(mailbox) => {
+                if (!mailbox.id) return;
+                void postJson(fetch, `/api/mailboxes/${mailbox.id}/disconnect`).then(() => loadWorkspace(fetch).then(setSnapshot));
+              }}
+            />
+          ) : null}
+          {route === "/settings" ? (
+            <>
+              {snapshot.authConfigured ? null : <p className="status-pill"><i /> {SIGN_IN_UNCONFIGURED_COPY}</p>}
+              <BillingPage />
+              <ConsentPage />
+            </>
+          ) : null}
+        </div>
+      </div>
+      <nav className="tabbar" aria-label="Mobile" aria-hidden="true">{WORKSPACE.slice(0, 5).map(([href, label]) => link(href, label))}</nav>
     </div>
+  );
+}
+
+function InboxScreen(props: {
+  messages: MessageSnapshot[];
+  selected: MessageSnapshot | null;
+  onSelect: (id: string) => void;
+  onOpenDraft: () => void;
+  onTrash?: (id: string) => void;
+  onUndo?: (id: string) => void;
+  onArchive?: (id: string) => void;
+  onSuggest?: (id: string) => void;
+  onConnect: () => void;
+}) {
+  const messageId = props.selected ? props.selected.providerMessageId ?? props.selected.id : "";
+  return (
+    <section className="inbox-panes pane" aria-label="Inbox">
+      <div className="list">
+        <h2 className="screen-title">Inbox</h2>
+        {props.messages.length === 0 ? (
+          <div className="empty">
+            <p>No messages in this workspace.</p>
+            <button type="button" className="solid" onClick={props.onConnect}>Connect a mailbox</button>
+          </div>
+        ) : (
+          props.messages.map((message) => (
+            <button key={message.id} type="button" className="mail-hit" aria-pressed={props.selected?.id === message.id} onClick={() => props.onSelect(message.id)}>
+              <strong>{message.subject}</strong>
+              <span>{message.labelState === "applied" || message.categoryState === "applied" ? "Applied" : message.labelState === "suggestion" || message.categoryState === "suggestion" ? "Suggestion" : "Header"}</span>
+            </button>
+          ))
+        )}
+      </div>
+      <div className="detail">
+        {props.selected ? (
+          <>
+            <p className="eyebrow">Message</p>
+            <h2>{props.selected.subject}</h2>
+            <p className="muted">{props.selected.labelState === "applied" ? "Applied" : "Suggestion"}</p>
+            <div className="detail-actions">
+              {props.onSuggest ? <button type="button" onClick={() => props.onSuggest?.(messageId)}>Suggest category</button> : null}
+              {props.onArchive ? <button type="button" onClick={() => props.onArchive?.(messageId)}>Archive</button> : null}
+              {props.onTrash ? <button type="button" onClick={() => props.onTrash?.(messageId)}>Move to Trash</button> : null}
+              {props.onUndo ? <button type="button" onClick={() => props.onUndo?.(messageId)}>Undo Trash</button> : null}
+              <button type="button" className="solid" onClick={props.onOpenDraft}>Write reply</button>
+            </div>
+          </>
+        ) : (
+          <div className="empty">
+            <h2>Nothing selected</h2>
+            <p className="muted">Choose a message to see its headers. The reply editor opens only after you choose Write reply.</p>
+          </div>
+        )}
+      </div>
+    </section>
   );
 }

@@ -19,7 +19,7 @@ afterEach(() => {
 });
 
 describe("api-backed preview", () => {
-  it("shows config-required empty states instead of sample rows", async () => {
+  it("keeps the landing, inbox, and mailbox setup on separate screens", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) => {
@@ -31,15 +31,21 @@ describe("api-backed preview", () => {
     );
     render(<App />);
     expect(await screen.findByText(SIGN_IN_UNCONFIGURED_COPY)).toBeTruthy();
+    expect(screen.getByText("Illustrative preview · not a live mailbox")).toBeTruthy();
+    expect(screen.queryByText(CHARGING_BANNER)).toBeNull();
+    expect(screen.queryByText(OAUTH_UNCONFIGURED_COPY)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Connect Gmail" })).toBeNull();
+    expect(screen.queryByText("Lease renewal")).toBeNull();
+    fireEvent.click(screen.getAllByRole("link", { name: "Open workspace" })[0]);
+    expect(screen.getByText("No messages in this workspace.")).toBeTruthy();
+    expect(screen.queryByLabelText("Draft text")).toBeNull();
+    fireEvent.click(screen.getByRole("link", { name: "Mailboxes" }));
     expect(screen.getAllByText(OAUTH_UNCONFIGURED_COPY).length).toBeGreaterThan(0);
     expect(screen.getByText(HOSTINGER_DEFERRED_COPY)).toBeTruthy();
-    expect(screen.getByText("No messages in this workspace.")).toBeTruthy();
-    expect(screen.queryByText("Lease renewal")).toBeNull();
-    expect(screen.queryByText("Invoice 104")).toBeNull();
-    expect(screen.queryByText("a@contoso.com")).toBeNull();
-    expect(screen.queryByText("Call the client")).toBeNull();
-    expect(screen.queryByText("Connected")).toBeNull();
     expect((screen.getByRole("button", { name: "Connect Gmail" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByText("Connected")).toBeNull();
+    fireEvent.click(screen.getByRole("link", { name: "Settings" }));
+    expect(screen.getByText(CHARGING_BANNER)).toBeTruthy();
     fireEvent.click(screen.getByRole("link", { name: "Reminders" }));
     expect(screen.getByText("No reminders yet.")).toBeTruthy();
   });
@@ -78,17 +84,19 @@ describe("api-backed preview", () => {
       }),
     );
     render(<App />);
+    fireEvent.click(screen.getAllByRole("link", { name: "Open workspace" })[0]);
     expect(await screen.findByText("From the mailbox")).toBeTruthy();
-    expect(screen.getByText("owner@example.com")).toBeTruthy();
-    expect(screen.queryByText("Lease renewal")).toBeNull();
-    fireEvent.click(screen.getByRole("link", { name: "Reminders" }));
-    expect(screen.getByText("No reminders yet.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("link", { name: "Inbox" }));
+    expect(screen.queryByLabelText("Draft text")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /From the mailbox/ }));
     fireEvent.click(screen.getByRole("button", { name: "Move to Trash" }));
     fireEvent.click(screen.getByRole("button", { name: "Undo Trash" }));
+    fireEvent.click(screen.getByRole("button", { name: "Write reply" }));
     fireEvent.click(screen.getByRole("button", { name: "Allow content processing" }));
     fireEvent.change(screen.getByLabelText("Draft text"), { target: { value: "Please review" } });
     fireEvent.click(screen.getByRole("button", { name: "Save in Gmail Drafts" }));
+    expect(await screen.findByText("Saved in Gmail Drafts")).toBeTruthy();
+    fireEvent.click(screen.getByRole("link", { name: "Mailboxes" }));
+    expect(screen.getAllByText("owner@example.com").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
     await waitFor(() => {
       expect(calls.some((call) => call.method === "POST" && call.path.endsWith("/trash"))).toBe(true);
@@ -96,7 +104,6 @@ describe("api-backed preview", () => {
       expect(calls.some((call) => call.method === "POST" && call.path.endsWith("/drafts") && call.body.includes("Please review"))).toBe(true);
       expect(calls.some((call) => call.method === "POST" && call.path.endsWith("/disconnect"))).toBe(true);
     });
-    expect(await screen.findByText("Saved in Gmail Drafts")).toBeTruthy();
     expect(calls.some((call) => /\/send/i.test(call.path))).toBe(false);
   });
 });
