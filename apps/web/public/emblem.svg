@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" role="img" aria-label="Provisional emblem, pending visual review" data-palette-status="unreviewed">
+  <title>Provisional emblem, pending visual review</title>
+  <rect x="1" y="1" width="30" height="30" rx="6" fill="none" stroke="currentColor" stroke-width="1.5" />
+  <path d="M9 8h14M9 16h11M9 24h14" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" />
+  <path d="M10 9h14M10 17h11M10 25h14" stroke="currentColor" stroke-width="1" opacity="0.45" />
+</svg>
