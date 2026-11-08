@@ -3,8 +3,10 @@ import {
   applyInboxCategory,
   assertRuleApply,
   cleanupGroups,
-  confirmedSelection,
   dryRunSenderRule,
+  issueActionPermit,
+  readActionPermit,
+  selectableIds,
   DRAFT_UNDO_SUPPORTED,
   isProtectedMessage,
   suggestInboxCategory,
@@ -41,9 +43,30 @@ describe("inbox categories and cleanup", () => {
     expect(grouped.excludedIds).toEqual(["m2"]);
     expect(grouped.groups.find((group) => group.key === "a@example.com")?.messageIds).toEqual(["m1"]);
     expect(isProtectedMessage(["EC_PINNED"])).toBe(true);
-    expect(confirmedSelection(["m1"], grouped.groups, false)).toEqual({ ok: false, error: "confirmation_required" });
-    expect(confirmedSelection(["m2"], grouped.groups, true)).toEqual({ ok: false, error: "unknown_message" });
-    expect(confirmedSelection(["m1"], grouped.groups, true)).toEqual({ ok: true, messageIds: ["m1"] });
+    expect(selectableIds(["m2"], grouped.groups)).toEqual({ ok: false, error: "unknown_message" });
+    expect(selectableIds(["m1"], grouped.groups)).toEqual({ ok: true, messageIds: ["m1"] });
+  });
+
+  it("binds a cleanup permit to the account, ids, action, and expiry", async () => {
+    const key = new Uint8Array(32).fill(3);
+    const token = await issueActionPermit(
+      {
+        workspaceId: "ws-a",
+        mailboxId: "mb-a",
+        action: "trash",
+        messageIds: ["m1"],
+        expiresAt: "2026-11-08T12:10:00.000Z",
+      },
+      key,
+    );
+    expect(await readActionPermit(token, key, "2026-11-08T12:00:00.000Z")).toMatchObject({
+      workspaceId: "ws-a",
+      mailboxId: "mb-a",
+      action: "trash",
+      messageIds: ["m1"],
+    });
+    expect(await readActionPermit(token, key, "2026-11-08T12:11:00.000Z")).toEqual({ error: "expired" });
+    expect(await readActionPermit(`${token}x`, key, "2026-11-08T12:00:00.000Z")).toEqual({ error: "invalid" });
   });
 
   it("dry-runs sender rules and refuses trash or an unconfirmed apply", () => {

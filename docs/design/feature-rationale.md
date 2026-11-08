@@ -18,7 +18,8 @@ Competitor notes were fetched on 9 Nov 2026. They justify which mailbox jobs are
 - Cleanup preview is exact ids. Confirming the selection does not itself trash; each trash call is separate and verified.
 - Sender rules dry-run by default. Apply requires `confirm: true` and `dryRun: false`. Trash is rejected.
 - Reply drafts accept Reply-To, In-Reply-To, References, and attachments, then return the provider draft id and the provider drafts folder. Saving a draft is not undoable. Retries with the same idempotency key do not create a second draft.
-- Reminders default to Asia/Dubai. `due` is calculated from the scheduled time. Cancelling requires `replied: true`. The API never says the reminder was delivered.
+- Reminders default to Asia/Dubai. `due` is calculated from the scheduled time. A client `replied: true` flag is rejected. Automatic cancellation happens only when a sync of that same mailbox shows a later message in the same thread sent from the mailbox address. Manual cancel is a separate `mode: "manual"` action and does not claim a reply. The API never says the reminder was delivered.
+- Cleanup and rule applies require a signed permit that names the workspace, mailbox, action, message ids, and expiry. A boolean `confirmed` flag is not enough, and another workspace cannot redeem the permit.
 
 ## Proposed, not ready
 

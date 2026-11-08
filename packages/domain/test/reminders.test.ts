@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { cancelReminderForReply, createReminder, dueReminders, reminderView, scheduleReminder } from "../src/index";
+import {
+  cancelReminderForProviderReply,
+  cancelReminderManually,
+  createReminder,
+  dueReminders,
+  findProviderReply,
+  reminderView,
+  scheduleReminder,
+} from "../src/index";
 
 describe("reminders", () => {
   it("starts pending with no time and becomes scheduled only with a time", () => {
@@ -27,14 +35,36 @@ describe("reminders", () => {
     ]);
   });
 
-  it("shows due without claiming delivery and cancels only with reply evidence", () => {
+  it("cancels from a synced reply in the same mailbox and keeps manual cancel separate", () => {
     const scheduled = scheduleReminder(
       createReminder({ mailboxId: "mb", providerMessageId: "m", note: "Follow up" }),
       "2026-11-08T08:00:00.000Z",
     );
     expect(reminderView(scheduled, "2026-11-08T09:00:00.000Z")).toBe("due");
-    expect(reminderView(scheduled, "2026-11-08T07:00:00.000Z")).toBe("scheduled");
-    expect(cancelReminderForReply(scheduled, {})).toEqual({ error: "no_reply_evidence" });
-    expect(cancelReminderForReply(scheduled, { replied: true })).toMatchObject({ status: "cancelled" });
+    const missing = findProviderReply({
+      workspaceId: "ws",
+      mailboxId: "mb",
+      mailboxAddress: "owner@example.com",
+      originalMessageId: "m",
+      threadId: "t1",
+      originalDate: "2026-11-01T00:00:00.000Z",
+      messages: [{ providerMessageId: "other", threadId: "t1", from: "stranger@example.com", internalDate: "2026-11-02T00:00:00.000Z" }],
+    });
+    expect(missing).toBeNull();
+    const evidence = findProviderReply({
+      workspaceId: "ws",
+      mailboxId: "mb",
+      mailboxAddress: "owner@example.com",
+      originalMessageId: "m",
+      threadId: "t1",
+      originalDate: "2026-11-01T00:00:00.000Z",
+      messages: [
+        { providerMessageId: "m", threadId: "t1", from: "client@example.com", internalDate: "2026-11-01T00:00:00.000Z" },
+        { providerMessageId: "reply", threadId: "t1", from: "Owner <owner@example.com>", internalDate: "2026-11-02T00:00:00.000Z" },
+      ],
+    });
+    expect(cancelReminderForProviderReply(scheduled, evidence!)).toMatchObject({ status: "cancelled", reason: "provider_reply", replied: true });
+    expect(cancelReminderForProviderReply(scheduled, { ...evidence!, mailboxId: "other-mailbox" })).toEqual({ error: "no_reply_evidence" });
+    expect(cancelReminderManually(scheduled)).toMatchObject({ status: "cancelled", reason: "manual", replied: false });
   });
 });

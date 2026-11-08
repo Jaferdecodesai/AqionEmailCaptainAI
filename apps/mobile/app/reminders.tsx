@@ -15,7 +15,22 @@ export default function Reminders() {
         <Text key={line}>{line}</Text>
       ))}
       {snapshot.reminders.map((reminder) => (
-        <Text key={reminder.id}>{reminder.note}</Text>
+        <View key={reminder.id}>
+          <Text>{reminder.note}</Text>
+          {snapshot.authConfigured && reminder.status !== "cancelled" ? (
+            <Text
+              onPress={() =>
+                void fetch(`/api/reminders/${reminder.id}`, {
+                  method: "PATCH",
+                  headers: { "content-type": "application/json" },
+                  body: JSON.stringify({ status: "cancelled", mode: "manual" }),
+                })
+              }
+            >
+              Cancel reminder
+            </Text>
+          ) : null}
+        </View>
       ))}
     </View>
   );

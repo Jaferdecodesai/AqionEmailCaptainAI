@@ -123,12 +123,36 @@ export function App() {
               onTrash={connected?.id ? (messageId) => void postJson(fetch, `/api/mailboxes/${connected.id}/messages/${messageId}/trash`) : undefined}
               onUndo={connected?.id ? (messageId) => void postJson(fetch, `/api/mailboxes/${connected.id}/messages/${messageId}/undo-trash`) : undefined}
               onArchive={connected?.id ? (messageId) => void postJson(fetch, `/api/mailboxes/${connected.id}/messages/${messageId}/archive`) : undefined}
+              onSuggest={connected?.id ? (messageId) => void postJson(fetch, `/api/mailboxes/${connected.id}/messages/${messageId}/category`, {}) : undefined}
             />
           </>
         ) : null}
         {path === "/cleanup" ? <CleanupPage mailboxId={connected?.id} /> : null}
         {path === "/rules" ? <RulesPage mailboxId={connected?.id} /> : null}
-        {path === "/reminders" ? <RemindersPage reminders={snapshot.reminders} onCreate={snapshot.authConfigured ? (note) => { void postJson(fetch, "/api/reminders", { mailboxId: connected?.id ?? "", providerMessageId: "", note }).then(() => loadWorkspace(fetch).then(setSnapshot)); } : undefined} /> : null}
+        {path === "/reminders" ? (
+          <RemindersPage
+            reminders={snapshot.reminders}
+            onCreate={
+              snapshot.authConfigured
+                ? (note) => {
+                    void postJson(fetch, "/api/reminders", { mailboxId: connected?.id ?? "", providerMessageId: "", note }).then(() => loadWorkspace(fetch).then(setSnapshot));
+                  }
+                : undefined
+            }
+            onManualCancel={
+              snapshot.authConfigured
+                ? (id) => {
+                    void fetch(`/api/reminders/${id}`, {
+                      method: "PATCH",
+                      credentials: "same-origin",
+                      headers: { "content-type": "application/json" },
+                      body: JSON.stringify({ status: "cancelled", mode: "manual" }),
+                    }).then(() => loadWorkspace(fetch).then(setSnapshot));
+                  }
+                : undefined
+            }
+          />
+        ) : null}
         {path === "/draft" || path === "/" ? (
           <DraftPage
             provider={provider}

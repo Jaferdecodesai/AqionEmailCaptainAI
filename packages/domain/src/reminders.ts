@@ -32,12 +32,68 @@ export function reminderView(reminder: Reminder, nowIso: string): ReminderViewSt
   return Date.parse(reminder.scheduledFor) <= Date.parse(nowIso) ? "due" : "scheduled";
 }
 
-export function cancelReminderForReply(
+export type ProviderReplyEvidence = {
+  source: "provider_sync";
+  workspaceId: string;
+  mailboxId: string;
+  providerMessageId: string;
+  threadId: string;
+  replyMessageId: string;
+  fromAddress: string;
+  mailboxAddress: string;
+};
+
+function addressOnly(value: string): string {
+  const match = value.match(/<([^>]+)>/);
+  return (match?.[1] ?? value).trim().toLowerCase();
+}
+
+export function findProviderReply(input: {
+  workspaceId: string;
+  mailboxId: string;
+  mailboxAddress: string;
+  originalMessageId: string;
+  threadId: string;
+  originalDate: string;
+  messages: { providerMessageId: string; threadId: string; from: string; internalDate: string }[];
+}): ProviderReplyEvidence | null {
+  const owner = addressOnly(input.mailboxAddress);
+  if (!owner || !input.threadId) return null;
+  const originalTime = Date.parse(input.originalDate);
+  const reply = input.messages.find((message) => {
+    if (message.providerMessageId === input.originalMessageId) return false;
+    if (message.threadId !== input.threadId) return false;
+    if (addressOnly(message.from) !== owner) return false;
+    const time = Date.parse(message.internalDate);
+    return !Number.isNaN(time) && (Number.isNaN(originalTime) || time >= originalTime);
+  });
+  if (!reply) return null;
+  return {
+    source: "provider_sync",
+    workspaceId: input.workspaceId,
+    mailboxId: input.mailboxId,
+    providerMessageId: input.originalMessageId,
+    threadId: input.threadId,
+    replyMessageId: reply.providerMessageId,
+    fromAddress: reply.from,
+    mailboxAddress: input.mailboxAddress,
+  };
+}
+
+export function cancelReminderForProviderReply(
   reminder: Reminder,
-  evidence: { replied?: boolean },
-): Reminder | { error: "no_reply_evidence" } {
-  if (evidence.replied !== true) return { error: "no_reply_evidence" };
-  return { ...reminder, status: "cancelled", scheduledFor: reminder.scheduledFor };
+  evidence: ProviderReplyEvidence,
+): (Reminder & { reason: "provider_reply"; replied: true }) | { error: "no_reply_evidence" } {
+  if (evidence.source !== "provider_sync") return { error: "no_reply_evidence" };
+  if (evidence.mailboxId !== reminder.mailboxId) return { error: "no_reply_evidence" };
+  if (evidence.providerMessageId !== reminder.providerMessageId) return { error: "no_reply_evidence" };
+  if (!evidence.replyMessageId || evidence.replyMessageId === reminder.providerMessageId) return { error: "no_reply_evidence" };
+  if (addressOnly(evidence.fromAddress) !== addressOnly(evidence.mailboxAddress)) return { error: "no_reply_evidence" };
+  return { ...reminder, status: "cancelled", reason: "provider_reply", replied: true };
+}
+
+export function cancelReminderManually(reminder: Reminder): Reminder & { reason: "manual"; replied: false } {
+  return { ...reminder, status: "cancelled", reason: "manual", replied: false };
 }
 
 export function dubaiLabel(iso: string): string {

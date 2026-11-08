@@ -18,6 +18,7 @@ export const API_ROUTES = [
   { method: "POST", path: "/api/mailboxes/:id/messages/:messageId/category" },
   { method: "POST", path: "/api/mailboxes/:id/messages/:messageId/read" },
   { method: "GET", path: "/api/mailboxes/:id/cleanup" },
+  { method: "POST", path: "/api/mailboxes/:id/cleanup/preview" },
   { method: "POST", path: "/api/mailboxes/:id/cleanup" },
   { method: "POST", path: "/api/mailboxes/:id/rules/dry-run" },
   { method: "POST", path: "/api/mailboxes/:id/rules/apply" },

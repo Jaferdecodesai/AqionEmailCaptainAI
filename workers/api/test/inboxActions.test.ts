@@ -76,7 +76,7 @@ describe("inbox actions", () => {
   it("previews cleanup without trashing protected mail and dry-runs rules", async () => {
     const store = await seeded();
     const fetchImpl = vi.fn();
-    const app = createApp({ env, sessionWorkspaceId: "ws-a", store, fetchImpl });
+    const app = createApp({ env, sessionWorkspaceId: "ws-a", store, tokenKey, fetchImpl });
     const cleanup = await app.request("/api/mailboxes/mb-a/cleanup");
     const body = (await cleanup.json()) as { excludedIds: string[]; groups: { messageIds: string[] }[]; autoTrash: boolean };
     expect(body.autoTrash).toBe(false);
@@ -85,15 +85,27 @@ describe("inbox actions", () => {
     const unconfirmed = await app.request("/api/mailboxes/mb-a/cleanup", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ confirmed: false, messageIds: ["m1"] }),
+      body: JSON.stringify({ confirmed: true, messageIds: ["m1"] }),
     });
     expect(unconfirmed.status).toBe(409);
+    const preview = await app.request("/api/mailboxes/mb-a/cleanup/preview", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ messageIds: ["m1"], by: "sender" }),
+    });
+    const ticket = (await preview.json()) as { token: string; mailboxId: string; messageIds: string[] };
+    expect(ticket.mailboxId).toBe("mb-a");
+    expect(ticket.messageIds).toEqual(["m1"]);
+    const other = createApp({ env, sessionWorkspaceId: "ws-b", store, tokenKey, fetchImpl });
+    expect((await other.request("/api/mailboxes/mb-a/cleanup", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: ticket.token }) })).status).toBe(404);
     const dry = await app.request("/api/mailboxes/mb-a/rules/dry-run", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ sender: "news@example.com", action: "archive" }),
     });
-    expect(await dry.json()).toMatchObject({ dryRun: true, applied: false, matches: [{ id: "m1", subject: "Weekly digest" }] });
+    const dryBody = (await dry.json()) as { dryRun: boolean; applied: boolean; token: string; matches: { id: string }[] };
+    expect(dryBody).toMatchObject({ dryRun: true, applied: false, matches: [{ id: "m1", subject: "Weekly digest" }] });
+    expect(typeof dryBody.token).toBe("string");
     const trashRule = await app.request("/api/mailboxes/mb-a/rules/apply", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -112,12 +124,18 @@ describe("inbox actions", () => {
       body: JSON.stringify({ mailboxId: "mb-a", providerMessageId: "m1", note: "Follow up" }),
     });
     const { id } = (await created.json()) as { id: string };
-    const cancelled = await app.request(`/api/reminders/${id}`, {
+    const forged = await app.request(`/api/reminders/${id}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ status: "cancelled" }),
+      body: JSON.stringify({ status: "cancelled", replied: true }),
     });
-    expect(cancelled.status).toBe(409);
-    expect(await cancelled.json()).toMatchObject({ error: "no_reply_evidence", delivered: false });
+    expect(forged.status).toBe(409);
+    expect(await forged.json()).toMatchObject({ error: "no_reply_evidence", delivered: false });
+    const manual = await app.request(`/api/reminders/${id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ status: "cancelled", mode: "manual" }),
+    });
+    expect(await manual.json()).toMatchObject({ reason: "manual", replied: false, status: "cancelled", delivered: false });
   });
 });

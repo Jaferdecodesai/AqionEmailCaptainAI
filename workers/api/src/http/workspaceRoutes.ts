@@ -18,7 +18,7 @@ import {
   createPkcePair,
   createReminder,
   oauthTransactionExpired,
-  cancelReminderForReply,
+  cancelReminderManually,
   scheduleReminder,
   type IngestJob,
 } from "@emailcapain/domain";
@@ -38,6 +38,7 @@ import {
 } from "../providers/outlook";
 import { acceptNotification } from "../sync/dedupe";
 import type { AppEnv } from "./env";
+import { reconcileProviderReplies } from "../reminders/reconcile";
 import { registerInboxRoutes } from "./inboxRoutes";
 import type { MailboxAccount, MessageMeta, WorkspaceStore } from "./store";
 
@@ -412,7 +413,8 @@ export function registerWorkspaceRoutes(app: RouteApp, ctx: RouteContext): void 
     }
     try {
       const messages = await syncMailbox(mailbox);
-      return c.json({ messages: messages.map(publicMessage), sync: "ok" });
+      const cancelledReminders = await reconcileProviderReplies(ctx.store, mailbox);
+      return c.json({ messages: messages.map(publicMessage), sync: "ok", cancelledReminders });
     } catch {
       return c.json({ error: "Provider request failed." }, 502);
     }
@@ -674,14 +676,14 @@ export function registerWorkspaceRoutes(app: RouteApp, ctx: RouteContext): void 
     const workspace = workspaceId(c)!;
     const current = await ctx.store.getReminder(workspace, c.req.param("id"));
     if (!current) return c.json({ error: "Not found" }, 404);
-    const body = (await c.req.json().catch(() => ({}))) as { scheduledFor?: string; status?: ReminderRowStatus; replied?: boolean };
-    if (body.status === "cancelled") {
-      const cancelled = cancelReminderForReply(current, { replied: body.replied === true });
-      if ("error" in cancelled) return c.json({ error: cancelled.error, delivered: false }, 409);
-      const next = { ...current, ...cancelled };
-      await ctx.store.updateReminder(next);
-      return c.json({ ...next, delivered: false, timezone: "Asia/Dubai" });
+    const body = (await c.req.json().catch(() => ({}))) as { scheduledFor?: string; status?: ReminderRowStatus; mode?: string; replied?: boolean };
+    if (body.replied === true) return c.json({ error: "no_reply_evidence", delivered: false }, 409);
+    if (body.status === "cancelled" && body.mode === "manual") {
+      const cancelled = cancelReminderManually(current);
+      await ctx.store.updateReminder({ ...current, status: "cancelled" });
+      return c.json({ ...cancelled, delivered: false, timezone: "Asia/Dubai" });
     }
+    if (body.status === "cancelled") return c.json({ error: "manual_cancel_required", delivered: false }, 409);
     if (body.scheduledFor) {
       const scheduled = scheduleReminder(current, body.scheduledFor);
       const next = { ...current, ...scheduled };

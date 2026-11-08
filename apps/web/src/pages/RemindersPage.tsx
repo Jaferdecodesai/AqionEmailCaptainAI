@@ -1,8 +1,9 @@
 import { useState } from "react";
 
 export function RemindersPage(props: {
-  reminders: { id: string; note: string; status: "pending" | "scheduled" | "completed" | "cancelled"; scheduledFor?: string | null }[];
+  reminders: { id: string; note: string; status: "pending" | "scheduled" | "completed" | "cancelled" | "due"; scheduledFor?: string | null }[];
   onCreate?: (note: string) => void;
+  onManualCancel?: (id: string) => void;
 }) {
   const [note, setNote] = useState("");
   return (
@@ -12,7 +13,10 @@ export function RemindersPage(props: {
       {props.reminders.map((reminder) => (
         <article className="row" key={reminder.id}>
           <span>{reminder.note}</span>
-          <span className="pill">{reminder.status === "scheduled" ? "Scheduled" : reminder.status === "pending" ? "Pending" : reminder.status}</span>
+          <span className="pill">{reminder.status === "scheduled" ? "Scheduled" : reminder.status === "pending" ? "Pending" : reminder.status === "due" ? "Due" : reminder.status}</span>
+          {props.onManualCancel && reminder.status !== "cancelled" ? (
+            <button type="button" onClick={() => props.onManualCancel?.(reminder.id)}>Cancel reminder</button>
+          ) : null}
         </article>
       ))}
       {props.onCreate ? (

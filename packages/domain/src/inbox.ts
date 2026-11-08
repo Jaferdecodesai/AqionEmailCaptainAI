@@ -116,17 +116,76 @@ export function cleanupGroups(
   return { groups, excludedIds };
 }
 
-export function confirmedSelection(
+export type ActionPermit = {
+  workspaceId: string;
+  mailboxId: string;
+  action: "trash" | RuleAction;
+  messageIds: string[];
+  expiresAt: string;
+  sender?: string;
+};
+
+function bytesToBase64Url(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+}
+
+function base64UrlToBytes(value: string): Uint8Array {
+  const padded = value.replaceAll("-", "+").replaceAll("_", "/") + "=".repeat((4 - (value.length % 4)) % 4);
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+function copyBytes(bytes: Uint8Array): ArrayBuffer {
+  const copy = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(copy).set(bytes);
+  return copy;
+}
+
+async function hmacKey(key: Uint8Array, usages: KeyUsage[]): Promise<CryptoKey> {
+  return crypto.subtle.importKey("raw", copyBytes(key), { name: "HMAC", hash: "SHA-256" }, false, usages);
+}
+
+export function selectableIds(
   requested: readonly string[],
   groups: readonly CleanupGroup[],
-  confirmed: boolean,
-): { ok: true; messageIds: string[] } | { ok: false; error: "confirmation_required" | "empty_selection" | "unknown_message" } {
-  if (!confirmed) return { ok: false, error: "confirmation_required" };
+): { ok: true; messageIds: string[] } | { ok: false; error: "empty_selection" | "unknown_message" } {
   const allowed = new Set(groups.flatMap((group) => group.messageIds));
   const messageIds = [...new Set(requested)];
   if (messageIds.length === 0) return { ok: false, error: "empty_selection" };
   if (messageIds.some((id) => !allowed.has(id))) return { ok: false, error: "unknown_message" };
   return { ok: true, messageIds };
+}
+
+export async function issueActionPermit(permit: ActionPermit, key: Uint8Array): Promise<string> {
+  const payload = bytesToBase64Url(new TextEncoder().encode(JSON.stringify(permit)));
+  const signature = new Uint8Array(await crypto.subtle.sign("HMAC", await hmacKey(key, ["sign"]), new TextEncoder().encode(payload)));
+  return `${payload}.${bytesToBase64Url(signature)}`;
+}
+
+export async function readActionPermit(
+  token: string,
+  key: Uint8Array,
+  nowIso: string,
+): Promise<ActionPermit | { error: "invalid" | "expired" }> {
+  const [payload, signature] = token.split(".");
+  if (!payload || !signature || token.split(".").length !== 2) return { error: "invalid" };
+  const valid = await crypto.subtle.verify(
+    "HMAC",
+    await hmacKey(key, ["verify"]),
+    copyBytes(base64UrlToBytes(signature)),
+    new TextEncoder().encode(payload),
+  );
+  if (!valid) return { error: "invalid" };
+  const permit = JSON.parse(new TextDecoder().decode(base64UrlToBytes(payload))) as ActionPermit;
+  if (!permit.workspaceId || !permit.mailboxId || !permit.action || !permit.expiresAt || !Array.isArray(permit.messageIds)) {
+    return { error: "invalid" };
+  }
+  if (Date.parse(permit.expiresAt) <= Date.parse(nowIso)) return { error: "expired" };
+  return permit;
 }
 
 export function dryRunSenderRule(

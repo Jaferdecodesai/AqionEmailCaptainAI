@@ -3,6 +3,7 @@ export function TriagePage(props: {
   onTrash?: (messageId: string) => void;
   onUndo?: (messageId: string) => void;
   onArchive?: (messageId: string) => void;
+  onSuggest?: (messageId: string) => void;
 }) {
   return (
     <section className="panel">
@@ -15,6 +16,9 @@ export function TriagePage(props: {
             <span>{message.subject}</span>
             <span className="pill">{message.labelState === "applied" || message.categoryState === "applied" ? "Applied" : message.labelState === "suggestion" || message.categoryState === "suggestion" ? "Suggestion" : "Header"}</span>
             {message.category ? <span className="chip">{message.category.replaceAll("_", " ")}</span> : null}
+            {props.onSuggest ? (
+              <button type="button" onClick={() => props.onSuggest?.(messageId)}>Suggest category</button>
+            ) : null}
             {props.onArchive ? (
               <button type="button" onClick={() => props.onArchive?.(messageId)}>Archive</button>
             ) : null}

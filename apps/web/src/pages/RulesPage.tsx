@@ -2,7 +2,9 @@ import { useState } from "react";
 
 export function RulesPage(props: { mailboxId?: string }) {
   const [sender, setSender] = useState("");
-  const [result, setResult] = useState("Dry-run is the default. Nothing is applied until you confirm.");
+  const [token, setToken] = useState<string | null>(null);
+  const [result, setResult] = useState("Dry-run is the default. Apply uses the signed permit, not a separate action flag.");
+
   return (
     <section className="panel">
       <p className="eyebrow">Rules</p>
@@ -13,11 +15,8 @@ export function RulesPage(props: { mailboxId?: string }) {
         <button
           type="button"
           className="solid"
+          disabled={!props.mailboxId}
           onClick={() => {
-            if (!props.mailboxId) {
-              setResult("No mailbox is linked, so the dry-run has no mail to match.");
-              return;
-            }
             void fetch(`/api/mailboxes/${props.mailboxId}/rules/dry-run`, {
               method: "POST",
               credentials: "same-origin",
@@ -25,11 +24,30 @@ export function RulesPage(props: { mailboxId?: string }) {
               body: JSON.stringify({ sender, action: "archive" }),
             })
               .then((response) => response.json())
-              .then((body) => setResult(JSON.stringify(body)))
-              .catch(() => setResult("The dry-run did not load."));
+              .then((body: { token?: string; error?: string }) => {
+                setToken(body.token ?? null);
+                setResult(JSON.stringify(body));
+              });
           }}
         >
           Dry-run archive
+        </button>
+        <button
+          type="button"
+          className="ghost"
+          disabled={!props.mailboxId || !token}
+          onClick={() => {
+            void fetch(`/api/mailboxes/${props.mailboxId}/rules/apply`, {
+              method: "POST",
+              credentials: "same-origin",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ token }),
+            })
+              .then((response) => response.json())
+              .then((body) => setResult(JSON.stringify(body)));
+          }}
+        >
+          Apply signed rule
         </button>
       </div>
       <pre className="mono">{result}</pre>
