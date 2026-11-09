@@ -24,6 +24,19 @@ describe("gmail draft mime", () => {
     expect(draft.raw).not.toMatch(/[+/=]/);
   });
 
+  it("strips header breaks from an attachment filename", () => {
+    const { mime } = buildGmailDraftRaw({
+      from: "owner@example.com",
+      to: ["client@example.com"],
+      subject: "Hello",
+      text: "See file",
+      attachments: [{ filename: "brief.pdf\r\nBcc: evil@example.com", contentType: "application/pdf", bytes: new Uint8Array([65]) }],
+    });
+    const text = new TextDecoder().decode(mime);
+    expect(text).toContain('filename="brief.pdf"');
+    expect(text).not.toContain("Bcc:");
+  });
+
   it("strips header breaks from the subject", () => {
     const draft = buildGmailDraftRaw({
       from: "owner@example.com",

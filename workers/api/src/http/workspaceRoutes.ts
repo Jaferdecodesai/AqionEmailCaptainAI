@@ -20,6 +20,8 @@ import {
   oauthTransactionExpired,
   cancelReminderManually,
   scheduleReminder,
+  attachmentContentType,
+  attachmentFilename,
   type IngestJob,
 } from "@emailcapain/domain";
 import type { Context, Hono } from "hono";
@@ -31,6 +33,7 @@ import type { FetchLike } from "../providers/guard";
 import {
   buildOutlookAuthUrl,
   outlookCreateNewDraft,
+  outlookUpdateDraft,
   outlookListMetadata,
   outlookTrash,
   outlookUndoTrash,
@@ -92,6 +95,35 @@ function labelState(labels: string[]): "suggestion" | "applied" | null {
   return null;
 }
 
+const DOCUMENT_TYPES = new Set([
+  "text/plain",
+  "text/csv",
+  "application/pdf",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "image/png",
+  "image/jpeg",
+]);
+
+function decodeDocuments(rows: { filename: string; contentType: string; base64: string }[]): { filename: string; contentType: string; bytes: Uint8Array }[] {
+  if (rows.length > 5) throw new Error("invalid_document");
+  return rows.map((row) => {
+    const filename = attachmentFilename(row.filename ?? "");
+    const contentType = attachmentContentType(row.contentType ?? "");
+    if (!DOCUMENT_TYPES.has(contentType) || !row.base64 || !/^[A-Za-z0-9+/=\s]+$/.test(row.base64)) {
+      throw new Error("invalid_document");
+    }
+    let bytes: Uint8Array;
+    try {
+      bytes = Uint8Array.from(atob(row.base64.replace(/\s/g, "")), (char) => char.charCodeAt(0));
+    } catch {
+      throw new Error("invalid_document");
+    }
+    if (bytes.byteLength === 0 || bytes.byteLength > 1_500_000) throw new Error("invalid_document");
+    return { filename, contentType, bytes };
+  });
+}
+
 function publicMessage(row: MessageMeta) {
   return {
     id: row.id,
@@ -99,6 +131,7 @@ function publicMessage(row: MessageMeta) {
     subject: row.subject,
     from: row.fromAddress,
     to: row.toAddresses,
+    threadId: row.providerThreadId,
     internalDate: row.internalDate,
     labelState: labelState(row.labelIds),
     hasAttachments: row.hasAttachments,
@@ -411,12 +444,15 @@ export function registerWorkspaceRoutes(app: RouteApp, ctx: RouteContext): void 
     if (!ctx.exchangeRefresh || !ctx.tokenKey) {
       return c.json({ messages: [], sync: "not_configured", error: OAUTH_UNCONFIGURED_COPY });
     }
+    const workspace = workspaceId(c)!;
     try {
-      const messages = await syncMailbox(mailbox);
+      await syncMailbox(mailbox);
+      const messages = await ctx.store.listMessages(workspace, mailbox.id);
       const cancelledReminders = await reconcileProviderReplies(ctx.store, mailbox);
       return c.json({ messages: messages.map(publicMessage), sync: "ok", cancelledReminders });
     } catch {
-      return c.json({ error: "Provider request failed." }, 502);
+      const messages = await ctx.store.listMessages(workspace, mailbox.id);
+      return c.json({ messages: messages.map(publicMessage), sync: "provider_failed", error: "Provider request failed." });
     }
   });
 
@@ -541,17 +577,16 @@ export function registerWorkspaceRoutes(app: RouteApp, ctx: RouteContext): void 
       replyTo?: string[];
       inReplyTo?: string;
       references?: string[];
+      threadId?: string;
       attachments?: { filename: string; contentType: string; base64: string }[];
     };
-    if (!body.from || !body.to || !body.subject || !body.text) return c.json({ error: "Draft fields are required." }, 400);
+    if (!body.from || !body.to?.length || body.to.some((address) => !address.trim()) || !body.subject || !body.text) {
+      return c.json({ error: "Draft fields are required." }, 400);
+    }
     try {
       const token = await accessToken(mailbox);
       if (!token) return c.json({ error: OAUTH_UNCONFIGURED_COPY }, 409);
-      const attachments = (body.attachments ?? []).map((attachment) => ({
-        filename: attachment.filename,
-        contentType: attachment.contentType,
-        bytes: Uint8Array.from(atob(attachment.base64), (char) => char.charCodeAt(0)),
-      }));
+      const attachments = decodeDocuments(body.attachments ?? []);
       const saved = await saveProviderDraft(
         {
           createRemoteDraft: async () => {
@@ -559,6 +594,11 @@ export function registerWorkspaceRoutes(app: RouteApp, ctx: RouteContext): void 
               if (body.inReplyTo) {
                 const { outlookCreateReplyDraft, outlookAddAttachment } = await import("../providers/outlook");
                 const reply = await outlookCreateReplyDraft(ctx.fetchImpl, token, body.inReplyTo);
+                await outlookUpdateDraft(ctx.fetchImpl, token, reply.providerDraftId, {
+                  subject: body.subject!,
+                  to: body.to!,
+                  text: body.text!,
+                });
                 for (const attachment of attachments) await outlookAddAttachment(ctx.fetchImpl, token, { draftId: reply.providerDraftId, ...attachment });
                 return reply;
               }
@@ -576,6 +616,7 @@ export function registerWorkspaceRoutes(app: RouteApp, ctx: RouteContext): void 
               replyTo: body.replyTo,
               inReplyTo: body.inReplyTo,
               references: body.references,
+              threadId: body.threadId,
             });
           },
           findByKey: async (key) => {
@@ -602,7 +643,7 @@ export function registerWorkspaceRoutes(app: RouteApp, ctx: RouteContext): void 
           to: body.to,
           subject: body.subject,
           text: body.text,
-          attachments: [],
+          attachments,
           bodyConsentGranted: true,
         },
       );
@@ -610,9 +651,13 @@ export function registerWorkspaceRoutes(app: RouteApp, ctx: RouteContext): void 
         providerDraftId: saved.providerDraftId,
         location: "provider",
         openUrl: mailbox.provider === "gmail" || mailbox.provider === "outlook" ? providerDraftsFolderUrl(mailbox.provider) : null,
+        documents: attachments.map((attachment) => ({ filename: attachment.filename, contentType: attachment.contentType })),
         undoSupported: DRAFT_UNDO_SUPPORTED,
       });
-    } catch {
+    } catch (error) {
+      if (error instanceof Error && error.message === "invalid_document") {
+        return c.json({ error: "Attachment is not valid." }, 400);
+      }
       return c.json({ error: "Provider request failed." }, 502);
     }
   });

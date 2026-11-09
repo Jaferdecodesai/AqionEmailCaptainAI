@@ -19,6 +19,18 @@ export function headerValue(value: string): string {
   return value.replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 255);
 }
 
+/** Keep an attachment name on one header line. */
+export function attachmentFilename(value: string): string {
+  const firstLine = value.split(/[\r\n]/)[0] ?? "";
+  const cleaned = firstLine.replace(/["\\/]/g, "").trim();
+  return (cleaned || "document").slice(0, 180);
+}
+
+export function attachmentContentType(value: string): string {
+  const token = value.split(/[\r\n;]/)[0]?.trim().toLowerCase() ?? "";
+  return /^[a-z0-9][a-z0-9.+-]*\/[a-z0-9][a-z0-9.+-]*$/.test(token) ? token : "application/octet-stream";
+}
+
 export function buildGmailDraftRaw(input: {
   from: string;
   to: string[];
@@ -48,9 +60,9 @@ export function buildGmailDraftRaw(input: {
   for (const attachment of input.attachments) {
     parts.push(
       `--${boundary}`,
-      `Content-Type: ${attachment.contentType}`,
+      `Content-Type: ${attachmentContentType(attachment.contentType)}`,
       "Content-Transfer-Encoding: base64",
-      `Content-Disposition: attachment; filename="${attachment.filename}"`,
+      `Content-Disposition: attachment; filename="${attachmentFilename(attachment.filename)}"`,
       "",
       wrapBase64(attachment.bytes),
     );

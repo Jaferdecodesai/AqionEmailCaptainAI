@@ -37,6 +37,10 @@ export function App() {
   const [path, go] = usePath();
   const [snapshot, setSnapshot] = useState<WorkspaceSnapshot>(unconfiguredWorkspace());
   const [providerDraftId, setProviderDraftId] = useState<string | null>(null);
+  const [draftOpenUrl, setDraftOpenUrl] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [savedDocuments, setSavedDocuments] = useState<{ filename: string }[]>([]);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [consentGranted, setConsentGranted] = useState(false);
   const [category, setCategory] = useState<(typeof CATEGORIES)[number]>("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -57,6 +61,17 @@ export function App() {
   const messages = category === "all" ? snapshot.messages : snapshot.messages.filter((message) => message.category === category);
   const selected = snapshot.messages.find((message) => message.id === selectedId) ?? null;
   const route = path === "/draft" ? "/drafts" : path === "/billing" ? "/settings" : path;
+
+  async function runAction(path: string) {
+    const response = await postJson(fetch, path);
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    if (!response.ok) {
+      setActionError(body.error || "Provider request failed.");
+      return;
+    }
+    setActionError(null);
+    setSnapshot(await loadWorkspace(fetch));
+  }
 
   const link = (href: string, label: string) => (
     <a key={href} href={href} aria-current={route === href ? "page" : undefined} onClick={(event) => { event.preventDefault(); go(href); }}>
@@ -99,10 +114,13 @@ export function App() {
               selected={selected}
               onSelect={setSelectedId}
               onOpenDraft={() => go("/drafts")}
-              onTrash={connected?.id ? (messageId) => void postJson(fetch, `/api/mailboxes/${connected.id}/messages/${messageId}/trash`) : undefined}
-              onUndo={connected?.id ? (messageId) => void postJson(fetch, `/api/mailboxes/${connected.id}/messages/${messageId}/undo-trash`) : undefined}
-              onArchive={connected?.id ? (messageId) => void postJson(fetch, `/api/mailboxes/${connected.id}/messages/${messageId}/archive`) : undefined}
-              onSuggest={connected?.id ? (messageId) => void postJson(fetch, `/api/mailboxes/${connected.id}/messages/${messageId}/category`, {}) : undefined}
+              syncNotice={snapshot.syncNotice}
+              actionError={actionError}
+              showConnect={!connected}
+              onTrash={connected?.id ? (messageId) => void runAction(`/api/mailboxes/${connected.id}/messages/${messageId}/trash`) : undefined}
+              onUndo={connected?.id ? (messageId) => void runAction(`/api/mailboxes/${connected.id}/messages/${messageId}/undo-trash`) : undefined}
+              onArchive={connected?.id ? (messageId) => void runAction(`/api/mailboxes/${connected.id}/messages/${messageId}/archive`) : undefined}
+              onSuggest={connected?.id ? (messageId) => void runAction(`/api/mailboxes/${connected.id}/messages/${messageId}/category`) : undefined}
               onConnect={() => go("/mailboxes")}
             />
           ) : null}
@@ -116,32 +134,71 @@ export function App() {
             />
           ) : null}
           {route === "/drafts" ? (
-            selected || providerDraftId ? (
+            <>
               <DraftPage
                 provider={provider}
                 assistanceEnabled={false}
                 providerDraftId={providerDraftId}
+                openUrl={draftOpenUrl}
+                saveError={saveError}
+                savedDocuments={savedDocuments}
                 bodyConsentGranted={consentGranted}
+                initialTo={selected?.from ?? ""}
+                initialSubject={selected ? `Re: ${selected.subject}` : ""}
                 onConsentChange={(accepted) => {
                   if (!accepted) return;
                   setConsentGranted(true);
-                  void postJson(fetch, "/api/consent", { accepted: true });
+                  void postJson(fetch, "/api/consent", { accepted: true }).then(async (response) => {
+                    if (!response.ok) setConsentGranted(false);
+                  });
                 }}
-                onSave={connected?.id ? (text) => {
-                  void postJson(fetch, `/api/mailboxes/${connected.id}/drafts`, { from: connected.emailAddress, to: [connected.emailAddress], subject: selected?.subject ?? "Draft", text, inReplyTo: selected?.providerMessageId }, { "idempotency-key": crypto.randomUUID() }).then(async (response) => {
-                    if (!response.ok) return;
-                    const body = (await response.json()) as { providerDraftId?: string };
-                    if (body.providerDraftId) setProviderDraftId(body.providerDraftId);
+                onSave={connected?.id ? (draft) => {
+                  const recipients = draft.to.split(/[,;]/).map((item) => item.trim()).filter(Boolean);
+                  setSaveError(null);
+                  void postJson(
+                    fetch,
+                    `/api/mailboxes/${connected.id}/drafts`,
+                    {
+                      from: connected.emailAddress,
+                      to: recipients,
+                      subject: draft.subject,
+                      text: draft.text,
+                      threadId: selected?.threadId,
+                      inReplyTo: selected?.providerMessageId,
+                      attachments: draft.documents,
+                    },
+                    { "idempotency-key": crypto.randomUUID() },
+                  ).then(async (response) => {
+                    const body = (await response.json().catch(() => ({}))) as {
+                      providerDraftId?: string;
+                      openUrl?: string | null;
+                      documents?: { filename: string }[];
+                      error?: string;
+                    };
+                    if (!response.ok || !body.providerDraftId) {
+                      setProviderDraftId(null);
+                      setDraftOpenUrl(null);
+                      setSavedDocuments([]);
+                      setSaveError(body.error || "Provider request failed.");
+                      return;
+                    }
+                    setSaveError(null);
+                    setProviderDraftId(body.providerDraftId);
+                    setDraftOpenUrl(body.openUrl ?? null);
+                    setSavedDocuments(body.documents ?? []);
+                    setSnapshot(await loadWorkspace(fetch));
                   });
                 } : undefined}
               />
-            ) : (
-              <section className="panel empty">
-                <h2>Drafts</h2>
-                <p>Select a message in Inbox before writing. The editor stays on this screen.</p>
-                <button type="button" className="solid" onClick={() => go("/inbox")}>Back to Inbox</button>
+              <section className="panel">
+                <h2>Saved in the provider</h2>
+                {snapshot.drafts.length === 0 ? <p className="muted">No provider drafts are recorded for this workspace.</p> : null}
+                {snapshot.drafts.map((draft) => (
+                  <p key={draft.id}>{draft.subject} · {draft.to} · {draft.providerDraftId}</p>
+                ))}
+                <p className="muted">Document files stay in the provider draft. This server does not keep them.</p>
               </section>
-            )
+            </>
           ) : null}
           {route === "/mailboxes" ? (
             <MailboxesPage
@@ -177,6 +234,9 @@ export function App() {
 function InboxScreen(props: {
   messages: MessageSnapshot[];
   selected: MessageSnapshot | null;
+  syncNotice: string | null;
+  actionError: string | null;
+  showConnect: boolean;
   onSelect: (id: string) => void;
   onOpenDraft: () => void;
   onTrash?: (id: string) => void;
@@ -190,16 +250,18 @@ function InboxScreen(props: {
     <section className="inbox-panes pane" aria-label="Inbox">
       <div className="list">
         <h2 className="screen-title">Inbox</h2>
+        {props.syncNotice ? <p role="alert">{props.syncNotice}</p> : null}
+        {props.actionError ? <p role="alert">{props.actionError}</p> : null}
         {props.messages.length === 0 ? (
           <div className="empty">
             <p>No messages in this workspace.</p>
-            <button type="button" className="solid" onClick={props.onConnect}>Connect a mailbox</button>
+            {props.showConnect ? <button type="button" className="solid" onClick={props.onConnect}>Connect a mailbox</button> : null}
           </div>
         ) : (
           props.messages.map((message) => (
             <button key={message.id} type="button" className="mail-hit" aria-pressed={props.selected?.id === message.id} onClick={() => props.onSelect(message.id)}>
               <strong>{message.subject}</strong>
-              <span>{message.labelState === "applied" || message.categoryState === "applied" ? "Applied" : message.labelState === "suggestion" || message.categoryState === "suggestion" ? "Suggestion" : "Header"}</span>
+              <span>{message.from || (message.labelState === "applied" || message.categoryState === "applied" ? "Applied" : message.labelState === "suggestion" || message.categoryState === "suggestion" ? "Suggestion" : "Header")}</span>
             </button>
           ))
         )}
@@ -209,6 +271,7 @@ function InboxScreen(props: {
           <>
             <p className="eyebrow">Message</p>
             <h2>{props.selected.subject}</h2>
+            <p className="muted">{props.selected.from || "Header only"}</p>
             <p className="muted">{props.selected.labelState === "applied" ? "Applied" : "Suggestion"}</p>
             <div className="detail-actions">
               {props.onSuggest ? <button type="button" onClick={() => props.onSuggest?.(messageId)}>Suggest category</button> : null}

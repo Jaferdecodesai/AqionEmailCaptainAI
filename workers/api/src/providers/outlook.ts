@@ -74,6 +74,24 @@ export async function outlookCreateNewDraft(
   return { providerDraftId: json.id };
 }
 
+export async function outlookUpdateDraft(
+  fetchImpl: FetchLike,
+  accessToken: string,
+  draftId: string,
+  draft: { subject: string; to: string[]; text: string },
+): Promise<void> {
+  const url = `https://graph.microsoft.com/v1.0/me/messages/${encodeURIComponent(draftId)}`;
+  const response = await graphFetch(fetchImpl, url, accessToken, {
+    method: "PATCH",
+    body: JSON.stringify({
+      subject: draft.subject,
+      body: { contentType: "Text", content: draft.text },
+      toRecipients: draft.to.map((address) => ({ emailAddress: { address } })),
+    }),
+  });
+  if (!response.ok) throw new Error(`outlook draft update failed: ${response.status}`);
+}
+
 export async function outlookAddAttachment(
   fetchImpl: FetchLike,
   accessToken: string,

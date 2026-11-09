@@ -58,6 +58,26 @@ describe("provider adapters", () => {
     expect(urls.join(" ")).not.toMatch(/\/send/);
   });
 
+  it("reads new and relabelled gmail messages from history records", async () => {
+    const { fetchImpl } = recorder(
+      () =>
+        new Response(
+          JSON.stringify({
+            historyId: "201",
+            history: [
+              { messagesAdded: [{ message: { id: "added-1" } }] },
+              { labelsAdded: [{ message: { id: "labelled-2" } }] },
+            ],
+          }),
+          { status: 200 },
+        ),
+    );
+    const history = await gmailListMetadata(fetchImpl, "access", "200");
+    expect(history.fullSyncRequired).toBe(false);
+    expect(history.messages.map((message) => message.id)).toEqual(["added-1", "labelled-2"]);
+    expect(history.nextCursor).toBe("201");
+  });
+
   it("creates an outlook reply draft and attachment without sendMail", async () => {
     const { fetchImpl, urls } = recorder(() => new Response(JSON.stringify({ id: "outlook-draft" }), { status: 201 }));
     const draft = await outlookCreateReplyDraft(fetchImpl, "access", "AAMkAG1");

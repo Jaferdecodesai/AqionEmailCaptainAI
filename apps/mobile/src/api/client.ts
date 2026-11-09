@@ -113,16 +113,34 @@ export async function loadWorkspace(fetchImpl: FetchLike): Promise<WorkspaceSnap
 
 export async function saveProviderDraftRequest(
   fetchImpl: FetchLike,
-  input: { mailboxId: string; from: string; to: string[]; subject: string; text: string; idempotencyKey: string },
-): Promise<{ providerDraftId: string }> {
+  input: {
+    mailboxId: string;
+    from: string;
+    to: string[];
+    subject: string;
+    text: string;
+    idempotencyKey: string;
+    threadId?: string;
+    inReplyTo?: string;
+    attachments?: { filename: string; contentType: string; base64: string }[];
+  },
+): Promise<{ providerDraftId: string; documents?: { filename: string; contentType: string }[] }> {
   const response = await fetchImpl(`/api/mailboxes/${input.mailboxId}/drafts`, {
     method: "POST",
     credentials: "same-origin",
     headers: { "content-type": "application/json", "idempotency-key": input.idempotencyKey },
-    body: JSON.stringify({ from: input.from, to: input.to, subject: input.subject, text: input.text }),
+    body: JSON.stringify({
+      from: input.from,
+      to: input.to,
+      subject: input.subject,
+      text: input.text,
+      threadId: input.threadId,
+      inReplyTo: input.inReplyTo,
+      attachments: input.attachments ?? [],
+    }),
   });
   if (!response.ok) throw new Error("draft save failed");
-  return (await response.json()) as { providerDraftId: string };
+  return (await response.json()) as { providerDraftId: string; documents?: { filename: string; contentType: string }[] };
 }
 
 export async function trashMessage(fetchImpl: FetchLike, mailboxId: string, messageId: string, undo = false): Promise<void> {

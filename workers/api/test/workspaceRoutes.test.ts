@@ -279,6 +279,160 @@ describe("workspace routes", () => {
     expect(calls).toHaveLength(callsAfter);
   });
 
+  it("keeps stored mail when a later gmail sync has an empty delta and when the provider fails", async () => {
+    const store = createMemoryStore();
+    await store.ensureWorkspace("ws-a");
+    const ciphertext = await encryptRefreshToken("refresh-secret", tokenKey);
+    await store.insertMailbox({
+      id: "mb-a",
+      workspaceId: "ws-a",
+      provider: "gmail",
+      emailAddress: "owner@example.com",
+      connectionState: "connected",
+      refreshTokenCiphertext: ciphertext,
+      scopes: "openid email profile https://www.googleapis.com/auth/gmail.modify",
+      historyCursor: null,
+      deltaLink: null,
+    });
+    let phase: "list" | "empty" | "down" = "list";
+    const fetchImpl = vi.fn(async (url: string) => {
+      if (phase === "down") throw new Error("provider down");
+      if (url.includes("/history")) {
+        return new Response(JSON.stringify({ history: [], historyId: "56" }), { status: 200 });
+      }
+      if (url.includes("/messages?")) {
+        return new Response(JSON.stringify({ messages: [{ id: "m1" }], historyId: "55" }), { status: 200 });
+      }
+      if (url.includes("/messages/m1?")) {
+        return new Response(
+          JSON.stringify({
+            id: "m1",
+            threadId: "t1",
+            labelIds: ["INBOX"],
+            internalDate: "1700000000000",
+            sizeEstimate: 10,
+            payload: { headers: [{ name: "Subject", value: "Kept" }, { name: "From", value: "sender@example.com" }, { name: "To", value: "owner@example.com" }] },
+          }),
+          { status: 200 },
+        );
+      }
+      throw new Error(`unexpected ${url}`);
+    });
+    const app = createApp({
+      env: devEnv,
+      sessionWorkspaceId: "ws-a",
+      store,
+      tokenKey,
+      fetchImpl,
+      exchangeRefresh: async () => ({ accessToken: "access-token" }),
+    });
+    const first = await app.request("/api/mailboxes/mb-a/messages");
+    expect(await first.json()).toMatchObject({ sync: "ok", messages: [{ subject: "Kept", from: "sender@example.com", threadId: "t1" }] });
+    phase = "empty";
+    const second = await app.request("/api/mailboxes/mb-a/messages");
+    expect(second.status).toBe(200);
+    expect(await second.json()).toMatchObject({ sync: "ok", messages: [{ subject: "Kept", providerMessageId: "m1" }] });
+    phase = "down";
+    const failed = await app.request("/api/mailboxes/mb-a/messages");
+    expect(failed.status).toBe(200);
+    expect(await failed.json()).toMatchObject({
+      sync: "provider_failed",
+      error: "Provider request failed.",
+      messages: [{ subject: "Kept" }],
+    });
+  });
+
+  it("saves a gmail draft with the document and an outlook reply with the typed text", async () => {
+    const store = createMemoryStore();
+    await store.ensureWorkspace("ws-a");
+    await store.setConsent("ws-a", "2026-11-08T00:00:00.000Z");
+    const ciphertext = await encryptRefreshToken("refresh-secret", tokenKey);
+    await store.insertMailbox({
+      id: "mb-a",
+      workspaceId: "ws-a",
+      provider: "gmail",
+      emailAddress: "owner@example.com",
+      connectionState: "connected",
+      refreshTokenCiphertext: ciphertext,
+      scopes: "openid email profile https://www.googleapis.com/auth/gmail.modify",
+      historyCursor: null,
+      deltaLink: null,
+    });
+    await store.insertMailbox({
+      id: "mb-o",
+      workspaceId: "ws-a",
+      provider: "outlook",
+      emailAddress: "owner@contoso.example",
+      connectionState: "connected",
+      refreshTokenCiphertext: ciphertext,
+      scopes: "offline_access User.Read Mail.ReadWrite",
+      historyCursor: null,
+      deltaLink: null,
+    });
+    const calls: { url: string; method: string; body: string }[] = [];
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, method: init?.method ?? "GET", body: String(init?.body ?? "") });
+      if (url.endsWith("/drafts")) return new Response(JSON.stringify({ id: "gdraft" }), { status: 200 });
+      if (url.endsWith("/createReply")) return new Response(JSON.stringify({ id: "oreply" }), { status: 201 });
+      if (url.includes("/me/messages/oreply") && (init?.method ?? "GET") === "PATCH") {
+        return new Response(JSON.stringify({ id: "oreply" }), { status: 200 });
+      }
+      if (url.endsWith("/attachments")) return new Response("{}", { status: 201 });
+      throw new Error(`unexpected ${url}`);
+    });
+    const app = createApp({
+      env: devEnv,
+      sessionWorkspaceId: "ws-a",
+      store,
+      tokenKey,
+      fetchImpl,
+      exchangeRefresh: async () => ({ accessToken: "access-token" }),
+    });
+    const pdf = btoa("brief");
+    const gmail = await app.request("/api/mailboxes/mb-a/drafts", {
+      method: "POST",
+      headers: { "content-type": "application/json", "idempotency-key": "doc-1" },
+      body: JSON.stringify({
+        from: "owner@example.com",
+        to: ["sender@example.com"],
+        subject: "Review",
+        text: "Please review the attached brief",
+        threadId: "t1",
+        attachments: [{ filename: "brief.pdf", contentType: "application/pdf", base64: pdf }],
+      }),
+    });
+    expect(gmail.status).toBe(200);
+    const gmailBody = (await gmail.json()) as { providerDraftId: string; documents?: { filename: string }[] };
+    expect(gmailBody.providerDraftId).toBe("gdraft");
+    expect(gmailBody.documents).toEqual([{ filename: "brief.pdf", contentType: "application/pdf" }]);
+    const posted = JSON.parse(calls.find((call) => call.url.endsWith("/drafts"))?.body ?? "{}") as {
+      message?: { raw?: string; threadId?: string };
+    };
+    const mime = Buffer.from(String(posted.message?.raw ?? "").replaceAll("-", "+").replaceAll("_", "/"), "base64").toString("utf8");
+    expect(mime).toContain('filename="brief.pdf"');
+    expect(posted.message?.threadId).toBe("t1");
+    expect(JSON.stringify(await store.listDrafts("ws-a", "mb-a"))).not.toContain("brief");
+    const outlook = await app.request("/api/mailboxes/mb-o/drafts", {
+      method: "POST",
+      headers: { "content-type": "application/json", "idempotency-key": "doc-2" },
+      body: JSON.stringify({
+        from: "owner@contoso.example",
+        to: ["sender@example.com"],
+        subject: "Re: Invoice",
+        text: "The reply text",
+        inReplyTo: "om1",
+        attachments: [{ filename: "note.txt", contentType: "text/plain", base64: btoa("A") }],
+      }),
+    });
+    expect(outlook.status).toBe(200);
+    const patched = calls.find((call) => call.method === "PATCH");
+    expect(patched?.url).toContain("/me/messages/oreply");
+    expect(patched?.body).toContain("The reply text");
+    expect(patched?.body).toContain("sender@example.com");
+    expect(calls.some((call) => call.url.endsWith("/attachments"))).toBe(true);
+    expect(calls.some((call) => /\/send|sendmail/i.test(call.url))).toBe(false);
+  });
+
   it("saves an outlook draft and moves it reversibly without Mail.Send or delete", async () => {
     const store = createMemoryStore();
     await store.ensureWorkspace("ws-a");

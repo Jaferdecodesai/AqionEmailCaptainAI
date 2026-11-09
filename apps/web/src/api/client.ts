@@ -14,10 +14,21 @@ export type MailboxSnapshot = {
 export type MessageSnapshot = {
   id: string;
   providerMessageId?: string;
+  threadId?: string;
   subject: string;
+  from?: string;
+  to?: string;
   labelState: "suggestion" | "applied" | null;
   category?: string | null;
   categoryState?: "suggestion" | "applied" | null;
+  hasAttachments?: boolean;
+};
+
+export type DraftSnapshot = {
+  id: string;
+  providerDraftId: string;
+  subject: string;
+  to: string;
 };
 
 export type ReminderSnapshot = {
@@ -33,10 +44,12 @@ export type WorkspaceSnapshot = {
   notices: string[];
   mailboxes: MailboxSnapshot[];
   messages: MessageSnapshot[];
+  drafts: DraftSnapshot[];
   reminders: ReminderSnapshot[];
   assistanceEnabled: false;
   providerDraftId: string | null;
   bodyConsentGranted: boolean;
+  syncNotice: string | null;
 };
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
@@ -58,10 +71,12 @@ export function unconfiguredWorkspace(): WorkspaceSnapshot {
       { provider: "hostinger", connectionState: "deferred", emailAddress: "" },
     ],
     messages: [],
+    drafts: [],
     reminders: [],
     assistanceEnabled: false,
     providerDraftId: null,
     bodyConsentGranted: false,
+    syncNotice: null,
   };
 }
 
@@ -87,18 +102,31 @@ export async function loadWorkspace(fetchImpl: FetchLike): Promise<WorkspaceSnap
   const mailboxes = mailboxBody.mailboxes ?? [];
   const connected = mailboxes.find((mailbox) => mailbox.connectionState === "connected" && mailbox.id && mailbox.provider !== "hostinger");
   let messages: MessageSnapshot[] = [];
+  let drafts: DraftSnapshot[] = [];
+  let syncNotice: string | null = null;
   if (connected?.id) {
     const messagesResponse = await fetchImpl(`/api/mailboxes/${connected.id}/messages`, { credentials: "same-origin" });
-    if (messagesResponse.ok) {
-      const body = (await messagesResponse.json()) as { messages?: MessageSnapshot[] };
-      messages = body.messages ?? [];
+    const messageBody = (await messagesResponse.json().catch(() => ({}))) as {
+      messages?: MessageSnapshot[];
+      sync?: string;
+      error?: string;
+    };
+    if (messagesResponse.ok) messages = messageBody.messages ?? [];
+    if (messageBody.sync === "provider_failed" || messageBody.sync === "not_configured" || !messagesResponse.ok) {
+      syncNotice = messageBody.error || "Provider request failed.";
+    }
+    const draftsResponse = await fetchImpl(`/api/mailboxes/${connected.id}/drafts`, { credentials: "same-origin" });
+    if (draftsResponse.ok) {
+      const draftBody = (await draftsResponse.json()) as { drafts?: DraftSnapshot[] };
+      drafts = draftBody.drafts ?? [];
     }
   }
   const reminders = reminderBody.reminders ?? [];
   const notices = [
     mailboxBody.oauthMode === "configured" ? "" : OAUTH_UNCONFIGURED_COPY,
     mailboxes.some((mailbox) => mailbox.provider === "hostinger") ? HOSTINGER_DEFERRED_COPY : "",
-    messages.length === 0 ? "No messages in this workspace." : "",
+    syncNotice ?? "",
+    messages.length === 0 && !syncNotice ? "No messages in this workspace." : "",
     reminders.length === 0 ? "No reminders yet." : "",
   ].filter((notice) => notice.length > 0);
   return {
@@ -107,10 +135,12 @@ export async function loadWorkspace(fetchImpl: FetchLike): Promise<WorkspaceSnap
     notices,
     mailboxes,
     messages,
+    drafts,
     reminders,
     assistanceEnabled: false,
     providerDraftId: null,
     bodyConsentGranted: Boolean(consentBody.granted),
+    syncNotice,
   };
 }
 

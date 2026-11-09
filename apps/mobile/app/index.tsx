@@ -6,24 +6,36 @@ import { loadWorkspace, unconfiguredWorkspace } from "../src/api/client";
 import { mobileTheme } from "../src/brand/theme";
 
 export default function Home() {
-  const [configured, setConfigured] = useState(false);
+  const [snapshot, setSnapshot] = useState(unconfiguredWorkspace());
   useEffect(() => {
     loadWorkspace(globalThis.fetch.bind(globalThis))
-      .then((snapshot) => setConfigured(snapshot.authConfigured))
-      .catch(() => setConfigured(false));
+      .then(setSnapshot)
+      .catch(() => setSnapshot(unconfiguredWorkspace()));
   }, []);
+  const connected = snapshot.mailboxes.some((mailbox) => mailbox.connectionState === "connected");
   return (
     <View style={styles.screen}>
       <Text style={styles.kicker}>{PRODUCT_NAME}</Text>
       <Text style={styles.title}>Inbox</Text>
-      <Text style={styles.copy}>{configured ? "Workspace ready." : SIGN_IN_UNCONFIGURED_COPY}</Text>
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>No messages in this workspace.</Text>
-        <Text style={styles.cardCopy}>Headers show up after a mailbox connects. Nothing here is sample mail.</Text>
-        <Link href="/mailboxes" asChild>
-          <Pressable style={styles.primary}><Text style={styles.primaryText}>Connect a mailbox</Text></Pressable>
-        </Link>
-      </View>
+      <Text style={styles.copy}>{snapshot.authConfigured ? "Workspace ready." : SIGN_IN_UNCONFIGURED_COPY}</Text>
+      {snapshot.messages.length === 0 ? (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>No messages in this workspace.</Text>
+          <Text style={styles.cardCopy}>Headers show up after a mailbox connects. Nothing here is sample mail.</Text>
+          {connected ? null : (
+            <Link href="/mailboxes" asChild>
+              <Pressable style={styles.primary}><Text style={styles.primaryText}>Connect a mailbox</Text></Pressable>
+            </Link>
+          )}
+        </View>
+      ) : (
+        snapshot.messages.map((message) => (
+          <View key={message.id} style={styles.card}>
+            <Text style={styles.cardTitle}>{message.subject}</Text>
+            <Text style={styles.cardCopy}>{message.labelState === "applied" ? "Applied" : message.labelState === "suggestion" ? "Suggestion" : "Header"}</Text>
+          </View>
+        ))
+      )}
     </View>
   );
 }

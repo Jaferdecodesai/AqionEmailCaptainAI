@@ -64,6 +64,21 @@ describe("mobile api client", () => {
     expect(calls.some((call) => call.method === "POST" && call.path.endsWith("/api/mailboxes/mb/drafts"))).toBe(true);
     expect(calls.some((call) => call.body.includes("On device only until save"))).toBe(true);
     expect(calls.some((call) => /\/send/i.test(call.path))).toBe(false);
+    const withDocument = await saveProviderDraftRequest(fetchImpl, {
+      mailboxId: "mb",
+      from: "owner@example.com",
+      to: ["sender@example.com"],
+      subject: "Brief",
+      text: "Attached",
+      idempotencyKey: "mobile-doc",
+      threadId: "t1",
+      attachments: [{ filename: "brief.pdf", contentType: "application/pdf", base64: "Yg==" }],
+    });
+    expect(withDocument.providerDraftId).toBe("draft-9");
+    const posted = calls.find((call) => call.body.includes("brief.pdf"));
+    expect(posted?.body).toContain("sender@example.com");
+    expect(posted?.body).toContain("Yg==");
+    expect(posted?.path).not.toMatch(/\/send/i);
   });
 
   it("does not ship sample reminder rows in the screen module", () => {

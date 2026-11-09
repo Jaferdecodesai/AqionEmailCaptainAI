@@ -60,13 +60,14 @@ export async function gmailCreateDraft(
     replyTo?: string[];
     inReplyTo?: string;
     references?: string[];
+    threadId?: string;
   },
 ): Promise<{ providerDraftId: string }> {
   const { raw } = buildGmailDraftRaw(draft);
   const url = `${GMAIL}/drafts`;
   const response = await gmailFetch(fetchImpl, url, accessToken, {
     method: "POST",
-    body: JSON.stringify({ message: { raw } }),
+    body: JSON.stringify({ message: { raw, ...(draft.threadId ? { threadId: draft.threadId } : {}) } }),
   });
   if (!response.ok) throw new Error(`gmail draft failed: ${response.status}`);
   const json = (await response.json()) as { id?: string };
@@ -163,8 +164,28 @@ export async function gmailListMetadata(
   const response = await gmailFetch(fetchImpl, url, accessToken);
   if (response.status === 404) return { fullSyncRequired: true, messages: [], nextCursor: null };
   if (!response.ok) throw new Error(`gmail history failed: ${response.status}`);
-  const json = (await response.json()) as { history?: { messages?: { id: string }[] }[]; historyId?: string };
-  const messages = (json.history ?? []).flatMap((entry) => entry.messages ?? []);
+  const json = (await response.json()) as {
+    history?: {
+      messages?: { id?: string }[];
+      messagesAdded?: { message?: { id?: string } }[];
+      labelsAdded?: { message?: { id?: string } }[];
+      labelsRemoved?: { message?: { id?: string } }[];
+    }[];
+    historyId?: string;
+  };
+  const seen = new Set<string>();
+  const messages: { id: string }[] = [];
+  const push = (id?: string) => {
+    if (!id || seen.has(id)) return;
+    seen.add(id);
+    messages.push({ id });
+  };
+  for (const entry of json.history ?? []) {
+    for (const message of entry.messages ?? []) push(message.id);
+    for (const added of entry.messagesAdded ?? []) push(added.message?.id);
+    for (const labelled of entry.labelsAdded ?? []) push(labelled.message?.id);
+    for (const labelled of entry.labelsRemoved ?? []) push(labelled.message?.id);
+  }
   return { fullSyncRequired: false, messages, nextCursor: json.historyId ?? cursor };
 }
 
