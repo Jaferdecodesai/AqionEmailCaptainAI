@@ -29,7 +29,7 @@ describe("api-backed preview", () => {
       }),
     );
     render(<App />);
-    expect(await screen.findByText(PREVIEW_CONNECT_BANNER)).toBeTruthy();
+    expect((await screen.findAllByText(PREVIEW_CONNECT_BANNER)).length).toBeGreaterThan(0);
     expect(screen.getByText("Sample data · not a live mailbox")).toBeTruthy();
     expect(screen.queryByText(CHARGING_BANNER)).toBeNull();
     expect(screen.queryByRole("button", { name: "Connect Gmail" })).toBeNull();

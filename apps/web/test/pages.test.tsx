@@ -24,7 +24,7 @@ afterEach(() => cleanup());
 describe("honest pages", () => {
   it("names EmailCaptain and shows the charging banner without a pay button", () => {
     render(<LandingPage />);
-    expect(screen.getByText(PRODUCT_NAME)).toBeTruthy();
+    expect(screen.getAllByText(PRODUCT_NAME).length).toBeGreaterThan(0);
     expect(screen.getByRole("heading", { name: /agentic ai/i })).toBeTruthy();
     render(<BillingPage />);
     expect(screen.getByText(CHARGING_BANNER)).toBeTruthy();

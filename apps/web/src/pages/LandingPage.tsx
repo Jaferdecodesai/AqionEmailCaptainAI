@@ -11,6 +11,16 @@ const CATEGORIES = [
   { id: "junk", label: "Junk check", subject: "Example · You have won", from: "Example · prizes@unknown.test", detail: "Parked in Trash. Undo brings it back." },
 ] as const;
 
+function Tick(props: { tone?: "violet" | "lime" }) {
+  const color = props.tone === "lime" ? "#D6FD21" : "#673DE6";
+  return (
+    <svg className="tick" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+      <circle cx="9" cy="9" r="9" fill={color} fillOpacity="0.14" />
+      <path d="M5.5 9.2l2.3 2.3 4.7-4.9" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    </svg>
+  );
+}
+
 export function LandingPage(props: {
   onNavigate?: (path: string) => void;
   signInConfigured?: boolean;
@@ -42,118 +52,151 @@ export function LandingPage(props: {
         <nav className="market-links" aria-label="Marketing">
           <a href="#workflow">How it works</a>
           <a href="#pricing">Pricing</a>
-          <a href="/inbox" onClick={go("/inbox")}>Open workspace</a>
         </nav>
-        <div className="market-actions">
-          <a className="btn btn-primary" href="/inbox" onClick={go("/inbox")}>Open workspace</a>
-        </div>
+        <a className="btn btn-open" href="/inbox" onClick={go("/inbox")}>Open workspace</a>
       </header>
-      <p className="preview-banner" role="status">{PREVIEW_CONNECT_BANNER}</p>
-      <section className="hero">
-        <div>
+      <section className="hero-grid">
+        <div className="hero-copy">
+          <p className="pill"><i className="dot" />{PREVIEW_CONNECT_BANNER}</p>
           <p className="eyebrow">For mailboxes you already control</p>
-          <h1 className="display">Handle your emails using agentic AI.</h1>
+          <h1 className="display">Handle your emails using <em>agentic AI.</em></h1>
           <p className="lede">EmailCaptain AI scans your emails, sorts them by priority, drafts replies, creates documents and checks your junk folder so important mail is never missed.</p>
           <div className="hero-actions">
-            <a className="btn btn-primary" href="#waitlist">Join the waitlist</a>
-            <a className="btn btn-secondary" href="/inbox" onClick={go("/inbox")}>Open workspace</a>
+            <a className="btn btn-glow" href="#waitlist">Join the waitlist</a>
+            <a className="btn btn-secondary" href="#workflow">How it works</a>
           </div>
           <p className="trust"><span>Never sends for you</span><span>Free during preview</span><span>We don't store email bodies</span></p>
         </div>
+        <aside className="night category-demo" aria-label="Sample data, not a live mailbox">
+          <span className="chip night">Sample data · not a live mailbox</span>
+          <div className="category-tabs" role="tablist">
+            {CATEGORIES.map((item) => (
+              <button key={item.id} type="button" role="tab" aria-selected={category === item.id} onClick={() => setCategory(item.id)}>
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <article className="example-card">
+            <span className="chip violet">Example</span>
+            <h2>{selected.subject}</h2>
+            <p className="mono">{selected.from}</p>
+            <p className="body">{selected.detail}</p>
+          </article>
+        </aside>
       </section>
-      <section className="category-demo" id="categories" aria-label="Sample data, not a live mailbox">
-        <div className="preview-kicker">Sample data · not a live mailbox</div>
-        <div className="category-tabs" role="tablist">
-          {CATEGORIES.map((item) => (
-            <button key={item.id} type="button" role="tab" aria-selected={category === item.id} onClick={() => setCategory(item.id)}>
-              {item.label}
-            </button>
-          ))}
+      <section className="section" id="workflow" aria-label="How it works">
+        <div className="section-head">
+          <p className="eyebrow">Workflow</p>
+          <h2 className="h2">How it works</h2>
         </div>
-        <article className="preview-card">
-          <p className="chip">Example</p>
-          <h2>{selected.subject}</h2>
-          <p>{selected.from}</p>
-          <p className="muted">{selected.detail}</p>
+        <div className="workflow">
+          <article className="card flow-card">
+            <span className="step">1</span>
+            <h3 className="h3">Sorts every email</h3>
+            <p className="body">Puts mail into Needs reply, Important, Later, Newsletters, and Notifications.</p>
+            <div className="divider" />
+            <div className="ex-row"><span className="chip">Example</span><span className="small">Invoice from Acme · Needs reply</span></div>
+          </article>
+          <article className="card flow-card">
+            <span className="step">2</span>
+            <h3 className="h3">Parks junk, reversibly</h3>
+            <p className="body">Moves junk to Trash. One tap brings it back.</p>
+            <div className="divider" />
+            <div className="ex-row"><span className="chip coral">Example</span><button className="btn btn-secondary" type="button">Undo</button></div>
+          </article>
+          <article className="card flow-card">
+            <span className="step">3</span>
+            <h3 className="h3">Drafts your reply</h3>
+            <p className="body">Writes a reply and saves it in your Gmail or Outlook Drafts.</p>
+            <div className="divider" />
+            <div className="ex-row"><span className="chip lime">Saved to Drafts</span><span className="chip">Example</span></div>
+          </article>
+          <article className="card flow-card">
+            <span className="step">4</span>
+            <h3 className="h3">You hit send</h3>
+            <p className="body">You review and send it from Gmail or Outlook. EmailCaptain AI has no send button.</p>
+            <div className="divider" />
+            <div className="ex-row"><p className="note">Sending happens in Gmail or Outlook</p></div>
+          </article>
+        </div>
+      </section>
+      <section className="section docs-row" id="documents">
+        <article className="night doc-section">
+          <p className="eyebrow">Documents</p>
+          <h2 className="h2">Create and edit the file, then attach it.</h2>
+          <p className="body">PDF, DOCX, and XLSX are built in the workspace. You can edit the text, save it again, download the file, and attach it to a draft. Each new file counts toward the monthly document quota. Saving an edit does not count again. Nothing is sent.</p>
+          <div className="formats"><span className="chip night mono">PDF</span><span className="chip night mono">DOCX</span><span className="chip night mono">XLSX</span></div>
+          <a className="btn btn-primary" href="/documents" onClick={go("/documents")}>Open the document editor</a>
+        </article>
+        <article className="card trust-strip" id="your-call">
+          <p className="eyebrow">Your call</p>
+          <h2 className="h2">Your mailbox, your call.</h2>
+          <p className="body">A draft is not a sent message. Trash and archive can be undone. Suggestions stay suggestions until you apply them.</p>
         </article>
       </section>
-      <section className="workflow" id="workflow" aria-label="How it works">
-        <article className="flow-card">
-          <p className="step">1</p>
-          <h2>Sorts every email</h2>
-          <p>Puts mail into Needs reply, Important, Later, Newsletters, and Notifications.</p>
-          <p className="example"><span className="chip">Example</span> Invoice from Acme · Needs reply</p>
-        </article>
-        <article className="flow-card">
-          <p className="step">2</p>
-          <h2>Parks junk, reversibly</h2>
-          <p>Moves junk to Trash. One tap brings it back.</p>
-          <p className="example"><span className="chip tag-attention">Example</span> <button type="button">Undo</button></p>
-        </article>
-        <article className="flow-card">
-          <p className="step">3</p>
-          <h2>Drafts your reply</h2>
-          <p>Writes a reply and saves it in your Gmail or Outlook Drafts.</p>
-          <p className="example"><span className="tag-success">Saved to Drafts</span> <span className="chip">Example</span></p>
-        </article>
-        <article className="flow-card">
-          <p className="step">4</p>
-          <h2>You hit send</h2>
-          <p>You review and send it from Gmail or Outlook. EmailCaptain AI has no send button.</p>
-          <p className="example"><button type="button" disabled>Send in Gmail or Outlook</button> <span>Disabled: EmailCaptain AI does not send.</span> <span className="chip">Example</span></p>
-        </article>
-      </section>
-      <section className="doc-section" id="documents" aria-label="Documents">
-        <h2>Create and edit the file, then attach it.</h2>
-        <p>PDF, DOCX, and XLSX are built in the workspace. You can edit the text, save it again, download the file, and attach it to a draft. Each new file counts toward the monthly document quota. Saving an edit does not count again. Nothing is sent.</p>
-        <a className="btn btn-primary" href="/documents" onClick={go("/documents")}>Open the document editor</a>
-      </section>
-      <section className="trust-strip" id="your-call">
-        <h2>Your mailbox, your call.</h2>
-        <p>A draft is not a sent message. Trash and archive can be undone. Suggestions stay suggestions until you apply them.</p>
-      </section>
-      <section className="pricing" id="pricing" aria-label="Pricing">
-        <h2>Monthly plans</h2>
+      <section className="section" id="pricing" aria-label="Pricing">
+        <div className="section-head">
+          <p className="eyebrow">Pricing</p>
+          <h2 className="h2">Monthly plans</h2>
+        </div>
         <div className="plan-grid">
-          <article className="plan-card">
-            <h3>AED 50</h3>
-            <p>1 mailbox · 10 documents a month</p>
-            <ul>
-              <li>Sort, park, and undo</li>
-              <li>Drafts saved in your mailbox</li>
+          <article className="card plan-card">
+            <span className="chip">Monthly</span>
+            <h3 className="price">AED 50</h3>
+            <p className="meta">1 mailbox · 10 documents a month</p>
+            <div className="divider" />
+            <ul className="ticks">
+              <li><Tick /><span>Sort, park, and undo</span></li>
+              <li><Tick /><span>Drafts saved in your mailbox</span></li>
             </ul>
-            <a className="btn btn-primary" href="#waitlist">Start with 1 mailbox</a>
+            <a className="btn btn-glow full" href="#waitlist">Start with 1 mailbox</a>
           </article>
-          <article className="plan-card">
-            <h3>AED 100</h3>
-            <p>2 mailboxes · 15 documents a month each</p>
-            <ul>
-              <li>Everything in AED 50</li>
-              <li>Google Drive sandbox</li>
+          <article className="card plan-card">
+            <span className="chip">Monthly</span>
+            <h3 className="price">AED 100</h3>
+            <p className="meta">2 mailboxes · 15 documents a month each</p>
+            <div className="divider" />
+            <ul className="ticks">
+              <li><Tick /><span>Everything in AED 50</span></li>
+              <li><Tick /><span>Google Drive sandbox</span></li>
             </ul>
-            <a className="btn btn-primary" href="#waitlist">Start with 2 mailboxes</a>
+            <a className="btn btn-glow full" href="#waitlist">Start with 2 mailboxes</a>
           </article>
-          <article className="plan-card">
-            <p className="tag-success">Best value</p>
-            <h3>AED 150</h3>
-            <p>3 mailboxes · 20 documents a month each</p>
-            <ul>
-              <li>Everything in AED 100</li>
-              <li>Google Drive sandbox</li>
+          <article className="night tr plan-card">
+            <span className="chip lime">Best value</span>
+            <h3 className="price">AED 150</h3>
+            <p className="meta">3 mailboxes · 20 documents a month each</p>
+            <div className="divider" />
+            <ul className="ticks">
+              <li><Tick tone="lime" /><span>Everything in AED 100</span></li>
+              <li><Tick tone="lime" /><span>Google Drive sandbox</span></li>
             </ul>
-            <a className="btn btn-primary" href="#waitlist">Start with 3 mailboxes</a>
+            <a className="btn btn-primary full" href="#waitlist">Start with 3 mailboxes</a>
           </article>
         </div>
-        <p className="muted">No card needed during preview. Charging is off.</p>
-        <form id="waitlist" className="waitlist" onSubmit={join}>
-          <label>
-            Email for the waitlist
-            <input aria-label="Waitlist email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} />
-          </label>
-          <button className="btn btn-primary" type="submit">Join the waitlist</button>
+        <p className="small" style={{ textAlign: "center" }}>No card needed during preview. Charging is off.</p>
+      </section>
+      <section className="section">
+        <form id="waitlist" className="night waitlist" onSubmit={join}>
+          <p className="eyebrow">Waitlist</p>
+          <h2 className="h2">Join the waitlist</h2>
+          <p className="body">{PREVIEW_CONNECT_BANNER}</p>
+          <div className="waitlist-fields">
+            <label className="field">
+              <span className="label">Email for the waitlist</span>
+              <span className="waitlist-row">
+                <input aria-label="Waitlist email" type="email" autoComplete="email" placeholder="you@company.com" value={email} onChange={(event) => setEmail(event.target.value)} />
+                <button className="btn btn-primary" type="submit">Join the waitlist</button>
+              </span>
+            </label>
+          </div>
           {queued ? <p role="status">You are on the waitlist. No email was sent.</p> : null}
         </form>
       </section>
+      <footer className="foot">
+        <span className="brand"><GraffitiEmblem size={28} /><span>{PRODUCT_NAME}</span></span>
+        <span className="small">Never sends for you · Charging is off · © 2026 EmailCaptain AI</span>
+      </footer>
     </div>
   );
 }
