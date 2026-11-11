@@ -1,3 +1,8 @@
+CREATE TABLE waitlist_signups (
+  email TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL
+);
+
 CREATE TABLE workspace_documents (
   id TEXT PRIMARY KEY,
   workspace_id TEXT NOT NULL,

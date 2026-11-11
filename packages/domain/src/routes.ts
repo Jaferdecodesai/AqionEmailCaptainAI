@@ -1,6 +1,7 @@
 export const API_ROUTES = [
   { method: "GET", path: "/api/health" },
   { method: "GET", path: "/api/session" },
+  { method: "POST", path: "/api/waitlist" },
   { method: "POST", path: "/api/workspaces" },
   { method: "GET", path: "/api/mailboxes" },
   { method: "POST", path: "/api/mailboxes/gmail/start" },

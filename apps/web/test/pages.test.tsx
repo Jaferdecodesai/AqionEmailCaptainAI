@@ -1,14 +1,13 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   ADMIN_CONSENT_COPY,
   ASSISTANCE_OFF_COPY,
   BODY_PROCESSING_CONSENT,
   CHARGING_BANNER,
   GMAIL_SCOPE_EXPLANATION,
-  HOSTINGER_DEFERRED_COPY,
-  OAUTH_UNCONFIGURED_COPY,
   OUTLOOK_SCOPE_EXPLANATION,
+  PREVIEW_CONNECT_BANNER,
   PRODUCT_NAME,
   UNSAVED_DRAFT_WARNING,
 } from "@emailcapain/domain";
@@ -20,11 +19,13 @@ import { MailboxesPage } from "../src/pages/MailboxesPage";
 import { RemindersPage } from "../src/pages/RemindersPage";
 import { TriagePage } from "../src/pages/TriagePage";
 
+afterEach(() => cleanup());
+
 describe("honest pages", () => {
   it("names EmailCaptain and shows the charging banner without a pay button", () => {
     render(<LandingPage />);
     expect(screen.getByText(PRODUCT_NAME)).toBeTruthy();
-    expect(screen.getByRole("heading", { name: /your mailbox/i })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /you still hit send/i })).toBeTruthy();
     render(<BillingPage />);
     expect(screen.getByText(CHARGING_BANNER)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /pay|subscribe|charged/i })).toBeNull();
@@ -41,10 +42,11 @@ describe("honest pages", () => {
         ]}
       />,
     );
-    expect(screen.getAllByText(OAUTH_UNCONFIGURED_COPY).length).toBeGreaterThan(0);
-    expect(screen.getByText(HOSTINGER_DEFERRED_COPY)).toBeTruthy();
+    expect(screen.getByText(PREVIEW_CONNECT_BANNER)).toBeTruthy();
+    expect(screen.getByText("Hostinger · Coming later")).toBeTruthy();
     expect(screen.getByText(ADMIN_CONSENT_COPY)).toBeTruthy();
-    expect(screen.queryByText(/connected/i)).toBeNull();
+    expect(screen.queryByText(/^Connected as/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Connect Gmail" })).toBeNull();
   });
 
   it("separates suggestion from applied, and pending from scheduled", () => {

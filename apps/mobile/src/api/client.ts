@@ -65,9 +65,9 @@ export function unconfiguredWorkspace(): WorkspaceSnapshot {
 
 export async function loadWorkspace(fetchImpl: FetchLike): Promise<WorkspaceSnapshot> {
   const session = await fetchImpl("/api/session", { credentials: "same-origin" });
-  if (session.status === 409) return unconfiguredWorkspace();
-  const sessionBody = (await session.json()) as { workspaceId?: string };
-  if (!session.ok || !sessionBody.workspaceId) return unconfiguredWorkspace();
+  if (!session.ok) return unconfiguredWorkspace();
+  const sessionBody = (await session.json()) as { workspaceId?: string; configured?: boolean };
+  if (sessionBody.configured === false || !sessionBody.workspaceId) return unconfiguredWorkspace();
   const [mailboxesResponse, remindersResponse, consentResponse] = await Promise.all([
     fetchImpl("/api/mailboxes", { credentials: "same-origin" }),
     fetchImpl("/api/reminders", { credentials: "same-origin" }),

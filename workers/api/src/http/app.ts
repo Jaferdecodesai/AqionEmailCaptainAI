@@ -59,11 +59,18 @@ export function createApp(input: {
   app.get("/api/health", (c) => c.json({ ok: true, product: PRODUCT_NAME }));
   app.get("/api/session", (c) => {
     if (input.env.AUTH_MODE !== "dev" || input.env.ENVIRONMENT === "production") {
-      return c.json({ error: SIGN_IN_UNCONFIGURED_COPY }, 409);
+      return c.json({ configured: false, auth: "unconfigured" });
     }
     const workspaceId = input.sessionWorkspaceId ?? "dev-workspace";
     c.header("set-cookie", `ec_session=${workspaceId}; HttpOnly; Path=/; SameSite=Lax`);
-    return c.json({ workspaceId, auth: "dev" });
+    return c.json({ configured: true, workspaceId, auth: "dev" });
+  });
+  app.post("/api/waitlist", async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { email?: string };
+    const email = body.email?.trim().toLowerCase() ?? "";
+    if (!email.includes("@")) return c.json({ error: "Email is required." }, 400);
+    await store.addWaitlist(email, now());
+    return c.json({ queued: true, emailed: false });
   });
   async function encryptPush(value: string, key: Uint8Array): Promise<string> {
     const { encryptRefreshToken } = await import("../crypto/tokens");

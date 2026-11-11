@@ -1,26 +1,31 @@
 import { useState } from "react";
-import { PRODUCT_NAME } from "@emailcapain/domain";
+import { PREVIEW_CONNECT_BANNER, PRODUCT_NAME } from "@emailcapain/domain";
 import { GraffitiEmblem } from "../brand/GraffitiEmblem";
 
-const SAMPLE_MAIL = [
-  { id: "s1", category: "needs_reply", subject: "Sample: Lease question", from: "sample.sender@example.com" },
-  { id: "s2", category: "important", subject: "Sample: Invoice 104", from: "sample.billing@example.com" },
-  { id: "s3", category: "later", subject: "Sample: Read this weekend", from: "sample.notes@example.com" },
-  { id: "s4", category: "newsletters", subject: "Sample: Weekly digest", from: "sample.news@example.com" },
-  { id: "s5", category: "notifications", subject: "Sample: Sign-in alert", from: "sample.notify@example.com" },
-] as const;
+const EXAMPLES = [
+  { subject: "Example · Invoice from Acme", chip: "Needs reply" },
+  { subject: "Example · Weekly digest", chip: "Newsletters" },
+  { subject: "Example · Sign-in alert", chip: "Notifications" },
+];
 
-const SAMPLE_CATEGORIES = ["all", "needs_reply", "important", "later", "newsletters", "notifications"] as const;
-
-export function LandingPage(props: { onNavigate?: (path: string) => void; signInConfigured?: boolean }) {
-  const [category, setCategory] = useState<(typeof SAMPLE_CATEGORIES)[number]>("all");
-  const [docTitle, setDocTitle] = useState("Sample brief");
-  const [docText, setDocText] = useState("This sample document is not saved and is not attached to any mailbox.");
-  const visible = category === "all" ? SAMPLE_MAIL : SAMPLE_MAIL.filter((row) => row.category === category);
+export function LandingPage(props: {
+  onNavigate?: (path: string) => void;
+  signInConfigured?: boolean;
+  onWaitlist?: (email: string) => void;
+}) {
+  const [email, setEmail] = useState("");
+  const [queued, setQueued] = useState(false);
   const go = (path: string) => (event: { preventDefault(): void }) => {
     if (!props.onNavigate) return;
     event.preventDefault();
     props.onNavigate(path);
+  };
+  const join = (event: { preventDefault(): void }) => {
+    event.preventDefault();
+    if (!email.includes("@")) return;
+    props.onWaitlist?.(email);
+    setQueued(true);
+    setEmail("");
   };
   return (
     <div className="marketing">
@@ -30,94 +35,108 @@ export function LandingPage(props: { onNavigate?: (path: string) => void; signIn
           <span>{PRODUCT_NAME}</span>
         </a>
         <nav className="market-links" aria-label="Marketing">
-          <a href="#promise" onClick={(event) => event.preventDefault()}>The promise</a>
-          <a href="/settings" onClick={go("/settings")}>Pricing</a>
-          <a href="/inbox" onClick={go("/inbox")}>Workspace</a>
+          <a href="#workflow">How it works</a>
+          <a href="#pricing">Pricing</a>
+          <a href="/inbox" onClick={go("/inbox")}>Open workspace</a>
         </nav>
         <div className="market-actions">
-          {props.signInConfigured ? <span className="status-pill"><i /> Workspace ready</span> : <span className="status-pill"><i /> Sign-in is not configured.</span>}
           <a className="btn btn-primary" href="/inbox" onClick={go("/inbox")}>Open workspace</a>
         </div>
       </header>
+      <p className="preview-banner" role="status">{PREVIEW_CONNECT_BANNER}</p>
       <section className="hero">
         <div>
           <p className="eyebrow">For mailboxes you already control</p>
-          <h1 className="display">Sort the mail. Write the document. The draft stays in <em>your mailbox.</em></h1>
-          <p className="lede">EmailCaptain AI files what matters, parks junk you can undo, and saves a reply plus a PDF, Word, or spreadsheet draft in the mailbox you connect. You review and send it there.</p>
+          <h1 className="display">Triage your inbox. You still hit send.</h1>
+          <p className="lede">EmailCaptain AI sorts what matters, parks junk you can undo, and saves the reply in Gmail or Outlook. You review and send it there.</p>
           <div className="hero-actions">
-            <a className="btn btn-glow" href="/mailboxes" onClick={go("/mailboxes")}>Connect a mailbox</a>
+            <a className="btn btn-primary" href="#waitlist">Join the waitlist</a>
             <a className="btn btn-secondary" href="/inbox" onClick={go("/inbox")}>Open workspace</a>
           </div>
-          <p className="trust"><span>No send action</span><span>Charging is off</span><span>Bodies are not stored</span></p>
+          <p className="trust"><span>Never sends for you</span><span>Free during preview</span><span>We don't store email bodies</span></p>
         </div>
         <aside className="preview-card" aria-label="Sample data, not a live mailbox">
           <div className="preview-kicker">Sample data · not a live mailbox</div>
-          <div className="preview-chrome">
-            <div className="preview-side">
-              <strong>Categories</strong>
-              {SAMPLE_CATEGORIES.map((item) => (
-                <button key={item} type="button" aria-pressed={category === item} onClick={() => setCategory(item)}>
-                  {item === "all" ? "All" : item.replaceAll("_", " ")}
-                </button>
-              ))}
+          {EXAMPLES.map((row) => (
+            <div className="preview-row" key={row.subject}>
+              <strong>{row.subject}</strong>
+              <span className="chip">Example · {row.chip}</span>
             </div>
-            <div className="preview-list">
-              {visible.map((row) => (
-                <div className="preview-row" key={row.id}>
-                  <strong>{row.subject}</strong>
-                  <div className="muted">{row.from}</div>
-                </div>
-              ))}
-              <p className="muted">Sample data only. These rows are not messages from a mailbox.</p>
-            </div>
-          </div>
-          <div className="sample-doc">
-            <p className="eyebrow">Sample document</p>
-            <label>
-              Title
-              <input aria-label="Sample document title" value={docTitle} onChange={(event) => setDocTitle(event.target.value)} />
-            </label>
-            <label>
-              Text
-              <textarea aria-label="Sample document text" value={docText} onChange={(event) => setDocText(event.target.value)} />
-            </label>
-            <p className="muted">Sample data. Editing here does not create a file or attach it to mail.</p>
-          </div>
+          ))}
+          <p className="muted">Example mail only. Nothing here is from a mailbox.</p>
         </aside>
       </section>
-      <section className="workflow" aria-label="Workflow">
-        <article className="flow-card flow-blue">
-          <h2>Triage</h2>
-          <p>Needs reply, important, later, newsletters, and notifications stay suggestions until you apply them.</p>
+      <section className="workflow" id="workflow" aria-label="How it works">
+        <article className="flow-card">
+          <p className="step">1</p>
+          <h2>Sorts every email</h2>
+          <p>Puts mail into Needs reply, Important, Later, Newsletters, and Notifications.</p>
+          <p className="example"><span className="chip">Example</span> Invoice from Acme · Needs reply</p>
         </article>
-        <article className="flow-card flow-lime">
-          <h2>Drafts</h2>
-          <p>The reply waits in your provider drafts folder. EmailCaptain AI does not send it.</p>
+        <article className="flow-card">
+          <p className="step">2</p>
+          <h2>Parks junk, reversibly</h2>
+          <p>Moves junk to Trash. One tap brings it back.</p>
+          <p className="example"><span className="chip tag-attention">Example</span> <button type="button">Undo</button></p>
         </article>
-        <article className="flow-card flow-coral">
-          <h2>Documents</h2>
-          <p>Write a PDF, Word file, or spreadsheet, then attach it when you save the draft.</p>
+        <article className="flow-card">
+          <p className="step">3</p>
+          <h2>Drafts your reply</h2>
+          <p>Writes a reply and saves it in your Gmail or Outlook Drafts.</p>
+          <p className="example"><span className="tag-success">Saved to Drafts</span> <span className="chip">Example</span></p>
+        </article>
+        <article className="flow-card">
+          <p className="step">4</p>
+          <h2>You hit send</h2>
+          <p>You review and send it from Gmail or Outlook. EmailCaptain AI has no send button.</p>
+          <p className="example"><button type="button" disabled>Send in Gmail or Outlook</button> <span>Disabled: EmailCaptain AI does not send.</span> <span className="chip">Example</span></p>
         </article>
       </section>
-      <section className="promise" id="promise">
-        <article className="promise-dark">
-          <p className="eyebrow light">What it will not do</p>
-          <h2>A draft is not a sent message.</h2>
-          <ul>
-            <li>No send button in EmailCaptain AI</li>
-            <li>No permanent delete</li>
-            <li>No invented message counts</li>
-          </ul>
-        </article>
-        <article className="promise-light">
-          <p className="eyebrow">What you keep</p>
-          <h2>Fewer tabs. <em className="mint">You decide.</em></h2>
-          <ul>
-            <li>Suggestions stay suggestions until you apply them</li>
-            <li>Trash and archive can be undone</li>
-            <li>The reply waits in the provider drafts folder</li>
-          </ul>
-        </article>
+      <section className="trust-strip" id="your-call">
+        <h2>Your mailbox, your call.</h2>
+        <p>A draft is not a sent message. Trash and archive can be undone. Suggestions stay suggestions until you apply them.</p>
+      </section>
+      <section className="pricing" id="pricing" aria-label="Pricing">
+        <h2>Monthly plans</h2>
+        <div className="plan-grid">
+          <article className="plan-card">
+            <h3>AED 50</h3>
+            <p>1 mailbox · 10 documents a month</p>
+            <ul>
+              <li>Sort, park, and undo</li>
+              <li>Drafts saved in your mailbox</li>
+            </ul>
+            <a className="btn btn-primary" href="#waitlist">Start with 1 mailbox</a>
+          </article>
+          <article className="plan-card">
+            <h3>AED 100</h3>
+            <p>2 mailboxes · 15 documents a month each</p>
+            <ul>
+              <li>Everything in AED 50</li>
+              <li>Google Drive sandbox</li>
+            </ul>
+            <a className="btn btn-primary" href="#waitlist">Start with 2 mailboxes</a>
+          </article>
+          <article className="plan-card">
+            <p className="tag-success">Best value</p>
+            <h3>AED 150</h3>
+            <p>3 mailboxes · 20 documents a month each</p>
+            <ul>
+              <li>Everything in AED 100</li>
+              <li>Google Drive sandbox</li>
+            </ul>
+            <a className="btn btn-primary" href="#waitlist">Start with 3 mailboxes</a>
+          </article>
+        </div>
+        <p className="muted">No card needed during preview. Charging is off.</p>
+        <form id="waitlist" className="waitlist" onSubmit={join}>
+          <label>
+            Email for the waitlist
+            <input aria-label="Waitlist email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+          </label>
+          <button className="btn btn-primary" type="submit">Join the waitlist</button>
+          {queued ? <p role="status">You are on the waitlist. No email was sent.</p> : null}
+        </form>
       </section>
     </div>
   );

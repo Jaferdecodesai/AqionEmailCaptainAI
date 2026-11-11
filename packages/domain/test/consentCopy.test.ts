@@ -27,7 +27,7 @@ describe("consent copy", () => {
 
   it("states charging, Hostinger, assistance, and unsaved drafts honestly", () => {
     expect(CHARGING_BANNER).toBe(
-      "AED 50 for one mailbox and 10 documents a month. AED 100 for two mailboxes and 15 documents a month each. AED 150 for three mailboxes and 20 documents a month each. Billing period: unconfirmed. Charging is off.",
+      "AED 50, AED 100, or AED 150 a month. Charging is off. No card is needed during preview.",
     );
     expect(HOSTINGER_DEFERRED_COPY).toBe("Hostinger is not available in this release.");
     expect(OAUTH_UNCONFIGURED_COPY).toBe("Provider connection is not configured.");

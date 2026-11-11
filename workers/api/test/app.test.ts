@@ -26,4 +26,21 @@ describe("http app", () => {
     expect(body.charged).toBe(false);
     expect(body.billingPeriod).toBe("unconfirmed");
   });
+
+  it("answers a public session without a conflict and queues a waitlist without emailing", async () => {
+    const app = createApp({
+      env: { OAUTH_MODE: "unconfigured", AUTH_MODE: "unconfigured", ENVIRONMENT: "preview" },
+    });
+    const session = await app.request("/api/session");
+    expect(session.status).toBe(200);
+    expect(await session.json()).toEqual({ configured: false, auth: "unconfigured" });
+    expect(session.headers.get("set-cookie")).toBeNull();
+    const joined = await app.request("/api/waitlist", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: "ada@example.com" }),
+    });
+    expect(joined.status).toBe(200);
+    expect(await joined.json()).toEqual({ queued: true, emailed: false });
+  });
 });

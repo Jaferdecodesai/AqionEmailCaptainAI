@@ -10,8 +10,10 @@ export const BODY_PROCESSING_CONSENT =
 export const UNSAVED_DRAFT_WARNING =
   "This draft is only on this screen until EmailCaptain AI saves it in your email provider. Leaving now discards it here. EmailCaptain AI does not keep a copy.";
 
+export const PREVIEW_CONNECT_ON = "1 December 2026";
+export const PREVIEW_CONNECT_BANNER = `Preview: connecting a mailbox opens on ${PREVIEW_CONNECT_ON}.`;
 export const CHARGING_BANNER =
-  "AED 50 for one mailbox and 10 documents a month. AED 100 for two mailboxes and 15 documents a month each. AED 150 for three mailboxes and 20 documents a month each. Billing period: unconfirmed. Charging is off.";
+  "AED 50, AED 100, or AED 150 a month. Charging is off. No card is needed during preview.";
 
 export const HOSTINGER_DEFERRED_COPY = "Hostinger is not available in this release.";
 

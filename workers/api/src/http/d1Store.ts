@@ -254,6 +254,13 @@ export function createD1Store(db: D1Like): WorkspaceStore {
         notifiedFor: row.notified_for ? String(row.notified_for) : null,
       }));
     },
+    async addWaitlist(email, createdAt) {
+      await run(
+        `INSERT INTO waitlist_signups (email, created_at) VALUES (?1, ?2)
+         ON CONFLICT(email) DO NOTHING`,
+        [email, createdAt],
+      );
+    },
     async enqueueNotice(row) {
       await run(
         `INSERT INTO notification_outbox (id, workspace_id, channel, destination, subject, body, created_at)

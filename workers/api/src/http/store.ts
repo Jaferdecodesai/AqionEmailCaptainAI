@@ -89,6 +89,7 @@ export type WorkspaceStore = {
   putCredentialHealth(row: { mailboxId: string; workspaceId: string; expiresAt: string | null; status: string; notifiedFor: string | null }): Promise<void>;
   listCredentialHealth(workspaceId: string): Promise<{ mailboxId: string; expiresAt: string | null; status: string; notifiedFor: string | null }[]>;
   enqueueNotice(row: { id: string; workspaceId: string; channel: string; destination: string; subject: string; body: string; createdAt: string }): Promise<void>;
+  addWaitlist(email: string, createdAt: string): Promise<void>;
   listNotices(workspaceId: string): Promise<{ id: string; channel: string; destination: string; subject: string; body: string; createdAt: string }[]>;
   listReminders(workspaceId: string): Promise<ReminderRow[]>;
   getReminder(workspaceId: string, id: string): Promise<ReminderRow | null>;
@@ -139,6 +140,7 @@ export function createMemoryStore(): WorkspaceStore {
     createdAt: string;
   }[] = [];
   const notifications = new Set<string>();
+  const waitlist: { email: string; createdAt: string }[] = [];
 
   return {
     async ensureWorkspace(id) {
@@ -224,6 +226,9 @@ export function createMemoryStore(): WorkspaceStore {
     },
     async listCredentialHealth(workspaceId) {
       return health.filter((row) => row.workspaceId === workspaceId);
+    },
+    async addWaitlist(email, createdAt) {
+      if (!waitlist.some((row) => row.email === email)) waitlist.push({ email, createdAt });
     },
     async enqueueNotice(row) {
       notices.push(row);

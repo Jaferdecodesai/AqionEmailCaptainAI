@@ -26,6 +26,14 @@ const WORKSPACE = [
 ] as const;
 
 const CATEGORIES = ["all", "needs_reply", "important", "later", "newsletters", "notifications"] as const;
+const CATEGORY_LABELS: Record<(typeof CATEGORIES)[number], string> = {
+  all: "All",
+  needs_reply: "Needs reply",
+  important: "Important",
+  later: "Later",
+  newsletters: "Newsletters",
+  notifications: "Notifications",
+};
 
 function usePath(): [string, (next: string) => void] {
   const [path, setPath] = useState(() => (typeof window === "undefined" ? "/" : window.location.pathname));
@@ -46,6 +54,7 @@ export function App() {
   const [savedDocuments, setSavedDocuments] = useState<{ filename: string }[]>([]);
   const [pendingAttachment, setPendingAttachment] = useState<{ filename: string; contentType: string; base64: string } | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actionNote, setActionNote] = useState<string | null>(null);
   const [credentialBanner, setCredentialBanner] = useState<string | null>(null);
   const [consentGranted, setConsentGranted] = useState(false);
   const [category, setCategory] = useState<(typeof CATEGORIES)[number]>("all");
@@ -74,16 +83,25 @@ export function App() {
   const selected = snapshot.messages.find((message) => message.id === selectedId) ?? null;
   const route = path === "/draft" ? "/drafts" : path === "/billing" ? "/settings" : path;
 
-  async function runAction(path: string) {
+  async function runAction(path: string, done: string) {
     const response = await postJson(fetch, path);
     const body = (await response.json().catch(() => ({}))) as { error?: string };
     if (!response.ok) {
       setActionError(body.error || "Provider request failed.");
+      setActionNote(null);
       return;
     }
     setActionError(null);
+    setActionNote(done);
     setSnapshot(await loadWorkspace(fetch));
   }
+  const joinWaitlist = (email: string) => {
+    void fetch("/api/waitlist", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email }),
+    });
+  };
 
   const link = (href: string, label: string) => (
     <a key={href} href={href} aria-current={route === href ? "page" : undefined} onClick={(event) => { event.preventDefault(); go(href); }}>
@@ -92,7 +110,7 @@ export function App() {
   );
 
   if (route === "/") {
-    return <LandingPage signInConfigured={snapshot.authConfigured} onNavigate={go} />;
+    return <LandingPage signInConfigured={snapshot.authConfigured} onNavigate={go} onWaitlist={joinWaitlist} />;
   }
 
   return (
@@ -108,15 +126,27 @@ export function App() {
       <div className="workspace">
         <aside className="side-card" aria-label="Accounts and categories">
           <p className="side-label">Accounts</p>
-          {snapshot.mailboxes.filter((mailbox) => mailbox.provider !== "hostinger").map((mailbox) => (
-            <a key={`${mailbox.provider}-${mailbox.id ?? "slot"}`} href="/mailboxes" onClick={(event) => { event.preventDefault(); go("/mailboxes"); }}>
-              {mailbox.emailAddress || mailbox.provider}
-            </a>
-          ))}
+          {(["gmail", "outlook"] as const).map((providerName) => {
+            const mailbox = snapshot.mailboxes.find((item) => item.provider === providerName);
+            const linked = mailbox?.connectionState === "connected" && Boolean(mailbox.emailAddress);
+            return (
+              <a key={providerName} href="/mailboxes" onClick={(event) => { event.preventDefault(); go("/mailboxes"); }}>
+                <span>{providerName === "gmail" ? "Gmail" : "Outlook"}</span>
+                <span className="account-status"><i className={linked ? "status-dot on" : "status-dot"} /> {linked ? mailbox?.emailAddress : "Not connected"}</span>
+              </a>
+            );
+          })}
           <p className="side-label">Categories</p>
           {CATEGORIES.map((item) => (
-            <button key={item} type="button" aria-pressed={category === item} onClick={() => { setCategory(item); go("/inbox"); }}>
-              {item === "all" ? "All" : item.replaceAll("_", " ")}
+            <button
+              key={item}
+              type="button"
+              aria-pressed={category === item}
+              data-dim={connected ? undefined : "true"}
+              title={connected ? undefined : "Connect a mailbox before this category can sort mail."}
+              onClick={() => { setCategory(item); go("/inbox"); }}
+            >
+              {CATEGORY_LABELS[item]}
             </button>
           ))}
         </aside>
@@ -129,12 +159,14 @@ export function App() {
               onOpenDraft={() => go("/drafts")}
               syncNotice={snapshot.syncNotice}
               actionError={actionError}
+              actionNote={actionNote}
               showConnect={!connected}
-              onTrash={connected?.id ? (messageId) => void runAction(`/api/mailboxes/${connected.id}/messages/${messageId}/trash`) : undefined}
-              onUndo={connected?.id ? (messageId) => void runAction(`/api/mailboxes/${connected.id}/messages/${messageId}/undo-trash`) : undefined}
-              onArchive={connected?.id ? (messageId) => void runAction(`/api/mailboxes/${connected.id}/messages/${messageId}/archive`) : undefined}
-              onSuggest={connected?.id ? (messageId) => void runAction(`/api/mailboxes/${connected.id}/messages/${messageId}/category`) : undefined}
+              onTrash={connected?.id ? (messageId) => void runAction(`/api/mailboxes/${connected.id}/messages/${messageId}/trash`, "Moved to Trash. Reason: you parked this message.") : undefined}
+              onUndo={connected?.id ? (messageId) => void runAction(`/api/mailboxes/${connected.id}/messages/${messageId}/undo-trash`, "Brought back. Reason: you undid Trash.") : undefined}
+              onArchive={connected?.id ? (messageId) => void runAction(`/api/mailboxes/${connected.id}/messages/${messageId}/archive`, "Archived. Reason: you chose Archive.") : undefined}
+              onSuggest={connected?.id ? (messageId) => void runAction(`/api/mailboxes/${connected.id}/messages/${messageId}/category`, "Suggested a category. Reason: you asked for a suggestion.") : undefined}
               onConnect={() => go("/mailboxes")}
+              onOpen={go}
             />
           ) : null}
           {route === "/cleanup" ? <CleanupPage mailboxId={connected?.id} /> : null}
@@ -250,6 +282,7 @@ export function App() {
               onImap={(input) => {
                 void postJson(fetch, "/api/mailboxes/imap", input).then(() => loadWorkspace(fetch).then(setSnapshot));
               }}
+              onWaitlist={joinWaitlist}
             />
           ) : null}
           {route === "/login" ? (
@@ -281,6 +314,7 @@ function InboxScreen(props: {
   selected: MessageSnapshot | null;
   syncNotice: string | null;
   actionError: string | null;
+  actionNote: string | null;
   showConnect: boolean;
   onSelect: (id: string) => void;
   onOpenDraft: () => void;
@@ -289,8 +323,23 @@ function InboxScreen(props: {
   onArchive?: (id: string) => void;
   onSuggest?: (id: string) => void;
   onConnect: () => void;
+  onOpen: (path: string) => void;
 }) {
   const messageId = props.selected ? props.selected.providerMessageId ?? props.selected.id : "";
+  if (props.messages.length === 0 && props.showConnect) {
+    return (
+      <section className="empty-start pane" aria-label="Inbox">
+        <h2 className="screen-title">Connect a mailbox to start</h2>
+        <div className="workflow">
+          <article className="flow-compact"><h3>Sorting</h3><p>Needs reply, Important, Later, Newsletters, Notifications.</p><button type="button" onClick={() => props.onOpen("/inbox")}>Open Inbox</button></article>
+          <article className="flow-compact"><h3>Junk</h3><p>Park in Trash. Undo brings it back.</p><button type="button" onClick={() => props.onOpen("/cleanup")}>Open Cleanup</button></article>
+          <article className="flow-compact"><h3>Replies</h3><p>Drafts wait in Gmail or Outlook.</p><button type="button" onClick={() => props.onOpen("/drafts")}>Open Drafts</button></article>
+          <article className="flow-compact"><h3>Your rules</h3><p>You decide what gets suggested.</p><button type="button" onClick={() => props.onOpen("/rules")}>Open Rules</button></article>
+        </div>
+        <button type="button" className="btn btn-primary" onClick={props.onConnect}>Connect a mailbox</button>
+      </section>
+    );
+  }
   return (
     <section className="inbox-panes pane" aria-label="Inbox">
       <div className="list">
@@ -318,12 +367,13 @@ function InboxScreen(props: {
             <h2>{props.selected.subject}</h2>
             <p className="muted">{props.selected.from || "Header only"}</p>
             <p className="muted">{props.selected.labelState === "applied" ? "Applied" : "Suggestion"}</p>
+            <p>{props.actionNote ?? "No action yet. Reason: you have not parked this message or opened a draft."}</p>
             <div className="detail-actions">
               {props.onSuggest ? <button type="button" onClick={() => props.onSuggest?.(messageId)}>Suggest category</button> : null}
               {props.onArchive ? <button type="button" onClick={() => props.onArchive?.(messageId)}>Archive</button> : null}
               {props.onTrash ? <button type="button" onClick={() => props.onTrash?.(messageId)}>Move to Trash</button> : null}
-              {props.onUndo ? <button type="button" onClick={() => props.onUndo?.(messageId)}>Undo Trash</button> : null}
-              <button type="button" className="solid" onClick={props.onOpenDraft}>Write reply</button>
+              {props.onUndo ? <button type="button" onClick={() => props.onUndo?.(messageId)}>Undo</button> : null}
+              <button type="button" className="solid" onClick={props.onOpenDraft}>Open draft</button>
             </div>
           </>
         ) : (
