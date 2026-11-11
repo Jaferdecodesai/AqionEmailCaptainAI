@@ -8,7 +8,7 @@ describe("expo config", () => {
   const config = JSON.parse(readFileSync(appJson, "utf8")).expo;
 
   it("uses a new package id and blocks extra permissions", () => {
-    expect(config.name).toBe("EmailCaptain");
+    expect(config.name).toBe("EmailCaptain AI");
     expect(config.android.package).toBe("ai.aqionlabs.emailcaptain");
     expect(config.android.package).not.toBe("ai.aqionlabs.jobcaptain");
     expect(config.android.allowBackup).toBe(false);

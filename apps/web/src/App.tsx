@@ -88,7 +88,7 @@ export function App() {
       <header className="app-bar">
         <a className="brand" href="/" onClick={(event) => { event.preventDefault(); go("/"); }}>
           <GraffitiEmblem size={26} />
-          <span>EmailCaptain</span>
+          <span>EmailCaptain AI</span>
         </a>
         <nav className="app-nav" aria-label="Workspace">{WORKSPACE.map(([href, label]) => link(href, label))}</nav>
       </header>

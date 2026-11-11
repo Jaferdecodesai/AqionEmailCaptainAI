@@ -1,4 +1,4 @@
-export const PRODUCT_NAME = "EmailCaptain" as const;
+export const PRODUCT_NAME = "EmailCaptain AI" as const;
 export const GITHUB_REPOSITORY_NAME = "EmailCapainAI" as const;
 export const PLAN_PRICES_AED = { one: 50, three: 100 } as const;
 export const BILLING_PERIOD = "unconfirmed" as const;

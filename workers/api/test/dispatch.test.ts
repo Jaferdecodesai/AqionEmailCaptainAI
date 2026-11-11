@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { PRODUCT_NAME } from "@emailcapain/domain";
 import { createApp } from "../src/http/app";
 import { dispatchRequest } from "../src/http/dispatch";
 import type { EmbeddedAsset } from "../src/http/assets";
@@ -48,7 +49,7 @@ describe("embedded asset dispatch", () => {
     expect(health.status).toBe(200);
     expect(health.headers.get("content-type")).toContain("application/json");
     const body = (await health.json()) as { ok: boolean; product: string };
-    expect(body).toEqual({ ok: true, product: "EmailCaptain" });
+    expect(body).toEqual({ ok: true, product: PRODUCT_NAME });
     const missing = await get("/api/messages/send");
     expect(missing.status).toBe(404);
     expect(missing.headers.get("content-type")).toContain("application/json");

@@ -15,7 +15,7 @@ describe("consent copy", () => {
   it("tells the customer that gmail.modify can send and EmailCaptain does not send", () => {
     expect(GMAIL_SCOPE_EXPLANATION).toContain("gmail.modify");
     expect(GMAIL_SCOPE_EXPLANATION).toContain("includes the ability to read, change, and send mail");
-    expect(GMAIL_SCOPE_EXPLANATION).toContain("EmailCaptain has no send action");
+    expect(GMAIL_SCOPE_EXPLANATION).toContain("EmailCaptain AI has no send action");
     expect(GMAIL_SCOPE_EXPLANATION).toContain("Google does not offer a drafts-only permission");
   });
 
