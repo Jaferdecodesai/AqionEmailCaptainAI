@@ -8,6 +8,7 @@ import {
   assertNoSendRoute,
   clientDataMatches,
   credentialNotice,
+  assignPlan,
   selectPlanIntent,
 } from "@emailcapain/domain";
 import type { FetchLike } from "../providers/guard";
@@ -223,6 +224,15 @@ export function createApp(input: {
   app.post("/api/billing/plan-intent", async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { requested?: "one" | "two" | "three" };
     const requested = body.requested === "two" || body.requested === "three" ? body.requested : "one";
+    if (requested !== "one") {
+      const assigned = assignPlan({
+        requested,
+        adminToken: c.req.header("x-emailcaptain-admin") ?? null,
+        configuredToken: input.env.ADMIN_PLAN_TOKEN ?? null,
+      });
+      if ("error" in assigned) return c.json({ error: assigned.error, charged: false }, 409);
+      return c.json(assigned);
+    }
     const result = selectPlanIntent({
       requested,
       selfServeCapChanges: input.env.SELF_SERVE_CAP_CHANGES === "true",
