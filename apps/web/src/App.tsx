@@ -163,7 +163,7 @@ export function App() {
         <nav className="app-nav" aria-label="Workspace">{WORKSPACE.map(([href, label]) => link(href, label))}</nav>
       </header>
       {credentialBanner ? <p className="status-pill" role="alert">{credentialBanner}</p> : null}
-      <div className="workspace">
+      <div className={route === "/documents" ? "workspace doc-workspace" : "workspace"}>
         <aside className="side-card" aria-label="Accounts and categories">
           <p className="side-label">Accounts</p>
           {(["gmail", "outlook"] as const).map((providerName) => {

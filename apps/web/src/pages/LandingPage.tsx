@@ -121,14 +121,14 @@ export function LandingPage(props: {
         </div>
       </section>
       <section className="section docs-row" id="documents">
-        <article className="night doc-section">
+        <article className="night doc-section" data-pad="doc-create">
           <p className="eyebrow">Documents</p>
           <h2 className="h2">Create and edit the file, then attach it.</h2>
           <p className="body">PDF, DOCX, and XLSX are built in the workspace. You can edit the text, save it again, download the file, and attach it to a draft. Each new file counts toward the monthly document quota. Saving an edit does not count again. Nothing is sent.</p>
           <div className="formats"><span className="chip night mono">PDF</span><span className="chip night mono">DOCX</span><span className="chip night mono">XLSX</span></div>
           <a className="btn btn-primary" href="/documents" onClick={go("/documents")}>Open the document editor</a>
         </article>
-        <article className="card trust-strip" id="your-call">
+        <article className="card trust-strip" id="your-call" data-pad="your-call">
           <p className="eyebrow">Your call</p>
           <h2 className="h2">Your mailbox, your call.</h2>
           <p className="body">A draft is not a sent message. Trash and archive can be undone. Suggestions stay suggestions until you apply them.</p>

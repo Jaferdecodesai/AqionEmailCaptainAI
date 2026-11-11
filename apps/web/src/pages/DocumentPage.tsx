@@ -34,7 +34,7 @@ export function DocumentPage(props: {
   const quotaReached = used >= limit;
   const width = limit === 0 ? 0 : Math.min(100, Math.round((used / limit) * 100));
   return (
-    <section className="card panel">
+    <section className="card panel doc-panel" data-pad="doc-editor">
       <div className="field">
         <h2 className="screen-title">Document</h2>
         <p className="body">Create a PDF, Word file, or spreadsheet. Edit it, save it, download it, and attach it to a draft. The file is not sent.</p>

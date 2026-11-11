@@ -184,7 +184,12 @@ button:focus-visible, a:focus-visible, input:focus, textarea:focus, select:focus
 .workflow, .plan-grid, .docs-row, .oauth-grid { display: grid; gap: 24px; align-items: stretch; }
 .workflow { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .plan-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.docs-row { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.section.docs-row {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 32px;
+  padding: 96px 32px 0;
+  align-items: stretch;
+}
 .flow-card, .plan-card, .trust-strip, .doc-section {
   display: flex;
   flex-direction: column;
@@ -194,7 +199,14 @@ button:focus-visible, a:focus-visible, input:focus, textarea:focus, select:focus
   padding: 32px;
   min-width: 0;
 }
-.doc-section, .trust-strip { align-items: flex-start; text-align: left; gap: 24px; padding: 48px; justify-content: center; }
+.doc-section, .trust-strip {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 24px;
+  padding: 48px;
+}
+.doc-section > *, .trust-strip > * { max-width: 36rem; }
 .doc-section { color: var(--on-night); }
 .doc-section .body, .night .body { color: var(--on-night-dim); margin: 0; }
 .flow-card p, .plan-card p, .trust-strip p { margin: 0; }
@@ -295,15 +307,37 @@ textarea { height: 240px; padding: 16px; line-height: 24px; resize: vertical; }
 .imap-card .instructions { flex: 1 1 auto; margin: 0; }
 .section-label { margin: 24px 0 0; font-size: 24px; line-height: 30px; font-weight: 500; letter-spacing: -0.02em; }
 
-.editor { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 32px; align-items: start; }
+.app-shell .doc-workspace { padding: 0 32px 32px; gap: 32px; }
+.doc-panel {
+  padding: 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+.doc-panel .screen-title,
+.doc-panel .body,
+.doc-panel .small { text-align: center; margin-left: auto; margin-right: auto; }
+.doc-panel ul { margin: 0; padding: 0; list-style: none; }
+.editor { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 32px; align-items: stretch; }
 .editor-form, .editor-aside { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
 .editor-aside { gap: 16px; }
 .seg { display: flex; gap: 4px; padding: 4px; border-radius: var(--radius-md); background: var(--surface-2); border: 1px solid var(--line-soft); }
 .seg button { flex: 1 1 0; height: 40px; min-height: 40px; padding: 0 8px; border: 0; border-radius: var(--radius-segment); background: transparent; color: var(--ink-2); font-size: 14px; font-weight: 600; letter-spacing: 0; }
 .seg button[aria-pressed="true"] { background: var(--violet); color: #fff; }
-.editor-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.editor-actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
 .editor-actions .btn, .editor-actions button { width: auto; }
-.aside-note { background: var(--surface-2); border-radius: var(--radius-lg); padding: 24px; display: flex; flex-direction: column; gap: 12px; }
+.aside-note {
+  background: var(--surface-2);
+  border-radius: var(--radius-lg);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+}
+.aside-note li { justify-content: center; }
 .meter { height: 6px; border-radius: var(--radius-pill); background: var(--line-soft); overflow: hidden; }
 .meter i { display: block; height: 6px; background: var(--violet); }
 .quota-figure { margin: 0; font-size: 22px; line-height: 28px; font-weight: 600; }
@@ -323,7 +357,8 @@ textarea { height: 240px; padding: 16px; line-height: 24px; resize: vertical; }
 
 @media (max-width: 1279px) {
   .workflow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .hero-grid, .docs-row, .oauth-grid { grid-template-columns: 1fr; }
+  .hero-grid, .section.docs-row, .oauth-grid { grid-template-columns: 1fr; }
+  .section.docs-row { padding-left: 24px; padding-right: 24px; gap: 24px; }
   .imap-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .workspace, .app-shell .workspace, .editor, .inbox-panes { grid-template-columns: 1fr; }
   .side-card { display: none; }
@@ -352,6 +387,9 @@ textarea { height: 240px; padding: 16px; line-height: 24px; resize: vertical; }
   .workflow, .plan-grid, .imap-grid, .hero-grid, .docs-row, .oauth-grid, .editor { grid-template-columns: 1fr; }
   .category-tabs button { width: calc((100% - 8px) / 2); }
   .night, .doc-section, .trust-strip, .waitlist, .flow-card, .plan-card, .oauth-card { padding: 24px; }
+  .section.docs-row { padding: 64px 0 0; gap: 20px; }
+  .doc-panel { padding: 24px; }
+  .app-shell .doc-workspace { padding: 0 0 24px; gap: 20px; }
   .pill { height: auto; white-space: normal; padding: 10px 16px; border-radius: var(--radius-lg); }
   .hero-actions, .waitlist-row, .editor-actions { flex-direction: column; align-items: stretch; }
   .hero-actions .btn, .waitlist-row .btn, .editor-actions .btn, .editor-actions button { width: 100%; }
