@@ -13,7 +13,7 @@ describe("product constants", () => {
   it("keeps the approved names and prices", () => {
     expect(PRODUCT_NAME).toBe("EmailCaptain AI");
     expect(GITHUB_REPOSITORY_NAME).toBe("EmailCapainAI");
-    expect(PLAN_PRICES_AED).toEqual({ one: 50, three: 100 });
+    expect(PLAN_PRICES_AED).toEqual({ one: 50, two: 100, three: 150 });
     expect(BILLING_PERIOD).toBe("unconfirmed");
     expect(BILLING_STATUS).toBe("charging_disabled");
   });

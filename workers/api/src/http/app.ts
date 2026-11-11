@@ -65,13 +65,14 @@ export function createApp(input: {
       banner: CHARGING_BANNER,
       billingStatus: "charging_disabled",
       billingPeriod: "unconfirmed",
-      pricesAed: { one: 50, three: 100 },
+      pricesAed: { one: 50, two: 100, three: 150 },
+      docsPerMailbox: { one: 10, two: 15, three: 20 },
       charged: false,
     }),
   );
   app.post("/api/billing/plan-intent", async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { requested?: "one" | "three" };
-    const requested = body.requested === "three" ? "three" : "one";
+    const body = (await c.req.json().catch(() => ({}))) as { requested?: "one" | "two" | "three" };
+    const requested = body.requested === "two" || body.requested === "three" ? body.requested : "one";
     const result = selectPlanIntent({
       requested,
       selfServeCapChanges: input.env.SELF_SERVE_CAP_CHANGES === "true",

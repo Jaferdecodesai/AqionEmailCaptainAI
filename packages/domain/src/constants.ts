@@ -1,6 +1,6 @@
 export const PRODUCT_NAME = "EmailCaptain AI" as const;
 export const GITHUB_REPOSITORY_NAME = "EmailCapainAI" as const;
-export const PLAN_PRICES_AED = { one: 50, three: 100 } as const;
+export const PLAN_PRICES_AED = { one: 50, two: 100, three: 150 } as const;
 export const BILLING_PERIOD = "unconfirmed" as const;
 export const BILLING_STATUS = "charging_disabled" as const;
 export const GMAIL_MAIL_SCOPE = "https://www.googleapis.com/auth/gmail.modify" as const;

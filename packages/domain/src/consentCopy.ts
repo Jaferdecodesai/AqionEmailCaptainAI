@@ -11,7 +11,7 @@ export const UNSAVED_DRAFT_WARNING =
   "This draft is only on this screen until EmailCaptain AI saves it in your email provider. Leaving now discards it here. EmailCaptain AI does not keep a copy.";
 
 export const CHARGING_BANNER =
-  "AED 50 for one mailbox. AED 100 for three mailboxes. Billing period: unconfirmed. Charging is off.";
+  "AED 50 for one mailbox and 10 documents a month. AED 100 for two mailboxes and 15 documents a month each. AED 150 for three mailboxes and 20 documents a month each. Billing period: unconfirmed. Charging is off.";
 
 export const HOSTINGER_DEFERRED_COPY = "Hostinger is not available in this release.";
 
