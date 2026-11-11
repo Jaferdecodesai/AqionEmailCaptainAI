@@ -1,4 +1,6 @@
 import {
+  assertDocQuota,
+  buildOfficeFile,
   imapPreset,
   categoryFromLabels,
   DRAFT_UNDO_SUPPORTED,
@@ -719,6 +721,54 @@ export function registerWorkspaceRoutes(app: RouteApp, ctx: RouteContext): void 
         to: row.toAddresses,
         location: "provider",
       })),
+    });
+  });
+
+  app.post("/api/documents", async (c) => {
+    const blocked = denied(c);
+    if (blocked) return blocked;
+    if (!ctx.tokenKey) return c.json({ error: "Credential encryption is not configured." }, 409);
+    const workspace = workspaceId(c)!;
+    const account = await ctx.store.ensureWorkspace(workspace);
+    const plan = account.cap >= 3 ? "three" : account.cap === 2 ? "two" : "one";
+    const body = (await c.req.json().catch(() => ({}))) as { kind?: "pdf" | "docx" | "xlsx"; title?: string; text?: string; mailboxId?: string };
+    if (!body.title || body.text === undefined || (body.kind !== "pdf" && body.kind !== "docx" && body.kind !== "xlsx")) {
+      return c.json({ error: "Document fields are required." }, 400);
+    }
+    const month = ctx.now().slice(0, 7);
+    const used = (await ctx.store.listDocuments(workspace)).filter(
+      (row) => row.createdAt.slice(0, 7) === month && (body.mailboxId ? row.mailboxId === body.mailboxId : true),
+    ).length;
+    const quota = assertDocQuota({ planIntent: plan, usedThisMonth: used });
+    if (!quota.ok) return c.json({ error: quota.reason, limit: quota.limit }, 409);
+    const file = buildOfficeFile({ kind: body.kind, title: body.title, text: body.text });
+    const id = crypto.randomUUID();
+    await ctx.store.insertDocument({
+      id,
+      workspaceId: workspace,
+      mailboxId: body.mailboxId ?? null,
+      kind: body.kind,
+      title: body.title,
+      contentCiphertext: await encryptRefreshToken(body.text, ctx.tokenKey),
+      createdAt: ctx.now(),
+    });
+    let binary = "";
+    for (const byte of file.bytes) binary += String.fromCharCode(byte);
+    return c.json({
+      id,
+      filename: file.filename,
+      contentType: file.contentType,
+      base64: btoa(binary),
+      storedAs: "ciphertext",
+    });
+  });
+
+  app.get("/api/documents", async (c) => {
+    const blocked = denied(c);
+    if (blocked) return blocked;
+    const rows = await ctx.store.listDocuments(workspaceId(c)!);
+    return c.json({
+      documents: rows.map((row) => ({ id: row.id, title: row.title, kind: row.kind, createdAt: row.createdAt })),
     });
   });
 

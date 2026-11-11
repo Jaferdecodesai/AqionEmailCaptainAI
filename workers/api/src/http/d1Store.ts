@@ -181,6 +181,105 @@ export function createD1Store(db: D1Like): WorkspaceStore {
         [row.id, row.workspaceId, row.mailboxId, row.providerDraftId, row.subject, row.toAddresses, row.idempotencyKey],
       );
     },
+    async listDocuments(workspaceId) {
+      const rows = await many("SELECT * FROM workspace_documents WHERE workspace_id = ?1", [workspaceId]);
+      return rows.map((row) => ({
+        id: String(row.id),
+        workspaceId: String(row.workspace_id),
+        mailboxId: row.mailbox_id ? String(row.mailbox_id) : null,
+        kind: String(row.kind) as "pdf" | "docx" | "xlsx",
+        title: String(row.title),
+        contentCiphertext: String(row.content_ciphertext),
+        createdAt: String(row.created_at),
+      }));
+    },
+    async upsertUser(row) {
+      await run(
+        `INSERT INTO account_users (id, workspace_id, username, account_email, password_hash, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT(username) DO UPDATE SET account_email = excluded.account_email, password_hash = excluded.password_hash`,
+        [row.id, row.workspaceId, row.username, row.accountEmail, row.passwordHash, row.createdAt],
+      );
+    },
+    async listUsers(workspaceId) {
+      const rows = await many("SELECT id, account_email FROM account_users WHERE workspace_id = ?1", [workspaceId]);
+      return rows.map((row) => ({ id: String(row.id), accountEmail: String(row.account_email) }));
+    },
+    async findUserByUsername(username) {
+      const row = await one("SELECT * FROM account_users WHERE username = ?1", [username]);
+      if (!row) return null;
+      return {
+        id: String(row.id),
+        workspaceId: String(row.workspace_id),
+        username: String(row.username),
+        accountEmail: String(row.account_email),
+        passwordHash: row.password_hash ? String(row.password_hash) : null,
+      };
+    },
+    async putChallenge(row) {
+      await run(
+        `INSERT INTO webauthn_challenges (id, username, challenge, kind, expires_at) VALUES (?1, ?2, ?3, ?4, ?5)`,
+        [row.id, row.username, row.challenge, row.kind, row.expiresAt],
+      );
+    },
+    async takeChallenge(username, kind) {
+      const row = await one(
+        "SELECT * FROM webauthn_challenges WHERE username = ?1 AND kind = ?2 ORDER BY expires_at DESC LIMIT 1",
+        [username, kind],
+      );
+      if (!row) return null;
+      await run("DELETE FROM webauthn_challenges WHERE id = ?1", [row.id]);
+      return { challenge: String(row.challenge) };
+    },
+    async putCredential(row) {
+      await run(
+        `INSERT INTO webauthn_credentials (credential_id, user_id, public_key, counter, created_at) VALUES (?1, ?2, ?3, 0, ?4)`,
+        [row.credentialId, row.userId, row.publicKey, row.createdAt],
+      );
+    },
+    async putCredentialHealth(row) {
+      await run(
+        `INSERT INTO credential_health (mailbox_id, workspace_id, expires_at, status, notified_for)
+         VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT(mailbox_id) DO UPDATE SET expires_at = excluded.expires_at, status = excluded.status, notified_for = excluded.notified_for`,
+        [row.mailboxId, row.workspaceId, row.expiresAt, row.status, row.notifiedFor],
+      );
+    },
+    async listCredentialHealth(workspaceId) {
+      const rows = await many("SELECT * FROM credential_health WHERE workspace_id = ?1", [workspaceId]);
+      return rows.map((row) => ({
+        mailboxId: String(row.mailbox_id),
+        expiresAt: row.expires_at ? String(row.expires_at) : null,
+        status: String(row.status),
+        notifiedFor: row.notified_for ? String(row.notified_for) : null,
+      }));
+    },
+    async enqueueNotice(row) {
+      await run(
+        `INSERT INTO notification_outbox (id, workspace_id, channel, destination, subject, body, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`,
+        [row.id, row.workspaceId, row.channel, row.destination, row.subject, row.body, row.createdAt],
+      );
+    },
+    async listNotices(workspaceId) {
+      const rows = await many("SELECT * FROM notification_outbox WHERE workspace_id = ?1", [workspaceId]);
+      return rows.map((row) => ({
+        id: String(row.id),
+        channel: String(row.channel),
+        destination: String(row.destination),
+        subject: String(row.subject),
+        body: String(row.body),
+        createdAt: String(row.created_at),
+      }));
+    },
+    async insertDocument(row) {
+      await run(
+        `INSERT INTO workspace_documents
+         (id, workspace_id, mailbox_id, kind, title, content_ciphertext, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`,
+        [row.id, row.workspaceId, row.mailboxId, row.kind, row.title, row.contentCiphertext, row.createdAt],
+      );
+    },
     async listDrafts(workspaceId, mailboxId) {
       const rows = await many(
         "SELECT * FROM provider_drafts WHERE workspace_id = ?1 AND mailbox_id = ?2",

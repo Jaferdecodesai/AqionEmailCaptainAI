@@ -25,6 +25,16 @@ export type MessageMeta = {
   hasAttachments: boolean;
 };
 
+export type DocumentRow = {
+  id: string;
+  workspaceId: string;
+  mailboxId: string | null;
+  kind: "pdf" | "docx" | "xlsx";
+  title: string;
+  contentCiphertext: string;
+  createdAt: string;
+};
+
 export type DraftMeta = {
   id: string;
   workspaceId: string;
@@ -68,6 +78,18 @@ export type WorkspaceStore = {
   findDraft(workspaceId: string, idempotencyKey: string): Promise<DraftMeta | null>;
   insertDraft(row: DraftMeta): Promise<void>;
   listDrafts(workspaceId: string, mailboxId: string): Promise<DraftMeta[]>;
+  listDocuments(workspaceId: string): Promise<DocumentRow[]>;
+  insertDocument(row: DocumentRow): Promise<void>;
+  upsertUser(row: { id: string; workspaceId: string; username: string; accountEmail: string; passwordHash: string | null; createdAt: string }): Promise<void>;
+  findUserByUsername(username: string): Promise<{ id: string; workspaceId: string; username: string; accountEmail: string; passwordHash: string | null } | null>;
+  listUsers(workspaceId: string): Promise<{ id: string; accountEmail: string }[]>;
+  putChallenge(row: { id: string; username: string; challenge: string; kind: string; expiresAt: string }): Promise<void>;
+  takeChallenge(username: string, kind: string): Promise<{ challenge: string } | null>;
+  putCredential(row: { credentialId: string; userId: string; publicKey: string; createdAt: string }): Promise<void>;
+  putCredentialHealth(row: { mailboxId: string; workspaceId: string; expiresAt: string | null; status: string; notifiedFor: string | null }): Promise<void>;
+  listCredentialHealth(workspaceId: string): Promise<{ mailboxId: string; expiresAt: string | null; status: string; notifiedFor: string | null }[]>;
+  enqueueNotice(row: { id: string; workspaceId: string; channel: string; destination: string; subject: string; body: string; createdAt: string }): Promise<void>;
+  listNotices(workspaceId: string): Promise<{ id: string; channel: string; destination: string; subject: string; body: string; createdAt: string }[]>;
   listReminders(workspaceId: string): Promise<ReminderRow[]>;
   getReminder(workspaceId: string, id: string): Promise<ReminderRow | null>;
   insertReminder(row: ReminderRow): Promise<void>;
@@ -99,6 +121,12 @@ export function createMemoryStore(): WorkspaceStore {
   const mailboxes = new Map<string, MailboxAccount>();
   const messages = new Map<string, MessageMeta>();
   const drafts: DraftMeta[] = [];
+  const documents: DocumentRow[] = [];
+  const users = new Map<string, { id: string; workspaceId: string; username: string; accountEmail: string; passwordHash: string | null; createdAt: string }>();
+  const challenges: { id: string; username: string; challenge: string; kind: string; expiresAt: string }[] = [];
+  const credentials: { credentialId: string; userId: string; publicKey: string; createdAt: string }[] = [];
+  const health: { mailboxId: string; workspaceId: string; expiresAt: string | null; status: string; notifiedFor: string | null }[] = [];
+  const notices: { id: string; workspaceId: string; channel: string; destination: string; subject: string; body: string; createdAt: string }[] = [];
   const reminders = new Map<string, ReminderRow>();
   const consent = new Set<string>();
   const oauth = new Map<string, OauthTx>();
@@ -161,6 +189,47 @@ export function createMemoryStore(): WorkspaceStore {
     },
     async listDrafts(workspaceId, mailboxId) {
       return drafts.filter((row) => row.workspaceId === workspaceId && row.mailboxId === mailboxId);
+    },
+    async listDocuments(workspaceId) {
+      return documents.filter((row) => row.workspaceId === workspaceId);
+    },
+    async insertDocument(row) {
+      documents.push(row);
+    },
+    async upsertUser(row) {
+      users.set(row.username, row);
+    },
+    async findUserByUsername(username) {
+      return users.get(username) ?? null;
+    },
+    async listUsers(workspaceId) {
+      return [...users.values()].filter((row) => row.workspaceId === workspaceId).map((row) => ({ id: row.id, accountEmail: row.accountEmail }));
+    },
+    async putChallenge(row) {
+      challenges.push(row);
+    },
+    async takeChallenge(username, kind) {
+      const index = challenges.findIndex((row) => row.username === username && row.kind === kind);
+      if (index < 0) return null;
+      const [row] = challenges.splice(index, 1);
+      return row ? { challenge: row.challenge } : null;
+    },
+    async putCredential(row) {
+      credentials.push(row);
+    },
+    async putCredentialHealth(row) {
+      const index = health.findIndex((item) => item.mailboxId === row.mailboxId);
+      if (index >= 0) health[index] = row;
+      else health.push(row);
+    },
+    async listCredentialHealth(workspaceId) {
+      return health.filter((row) => row.workspaceId === workspaceId);
+    },
+    async enqueueNotice(row) {
+      notices.push(row);
+    },
+    async listNotices(workspaceId) {
+      return notices.filter((row) => row.workspaceId === workspaceId);
     },
     async listReminders(workspaceId) {
       return [...reminders.values()].filter((row) => row.workspaceId === workspaceId);

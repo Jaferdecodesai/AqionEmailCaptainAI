@@ -5,8 +5,10 @@ import { GraffitiEmblem } from "./brand/GraffitiEmblem";
 import { BillingPage } from "./pages/BillingPage";
 import { CleanupPage } from "./pages/CleanupPage";
 import { ConsentPage } from "./pages/ConsentPage";
+import { DocumentPage } from "./pages/DocumentPage";
 import { DraftPage } from "./pages/DraftPage";
 import { LandingPage } from "./pages/LandingPage";
+import { LoginPage } from "./pages/LoginPage";
 import { MailboxesPage } from "./pages/MailboxesPage";
 import { RemindersPage } from "./pages/RemindersPage";
 import { RulesPage } from "./pages/RulesPage";
@@ -16,9 +18,11 @@ const WORKSPACE = [
   ["/cleanup", "Cleanup"],
   ["/reminders", "Reminders"],
   ["/drafts", "Drafts"],
+  ["/documents", "Documents"],
   ["/rules", "Rules"],
   ["/mailboxes", "Mailboxes"],
   ["/settings", "Settings"],
+  ["/login", "Sign in"],
 ] as const;
 
 const CATEGORIES = ["all", "needs_reply", "important", "later", "newsletters", "notifications"] as const;
@@ -40,7 +44,9 @@ export function App() {
   const [draftOpenUrl, setDraftOpenUrl] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savedDocuments, setSavedDocuments] = useState<{ filename: string }[]>([]);
+  const [pendingAttachment, setPendingAttachment] = useState<{ filename: string; contentType: string; base64: string } | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [credentialBanner, setCredentialBanner] = useState<string | null>(null);
   const [consentGranted, setConsentGranted] = useState(false);
   const [category, setCategory] = useState<(typeof CATEGORIES)[number]>("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -50,6 +56,12 @@ export function App() {
       .then((next) => {
         setSnapshot(next);
         setConsentGranted(next.bodyConsentGranted);
+        if (!next.authConfigured) return;
+        void fetch("/api/notifications", { credentials: "same-origin" }).then(async (response) => {
+          if (!response.ok) return;
+          const body = (await response.json()) as { banners?: string[] };
+          setCredentialBanner(body.banners?.[0] ?? null);
+        });
       })
       .catch(() => setSnapshot(unconfiguredWorkspace()));
   }, []);
@@ -92,6 +104,7 @@ export function App() {
         </a>
         <nav className="app-nav" aria-label="Workspace">{WORKSPACE.map(([href, label]) => link(href, label))}</nav>
       </header>
+      {credentialBanner ? <p className="status-pill" role="alert">{credentialBanner}</p> : null}
       <div className="workspace">
         <aside className="side-card" aria-label="Accounts and categories">
           <p className="side-label">Accounts</p>
@@ -133,6 +146,25 @@ export function App() {
               onManualCancel={snapshot.authConfigured ? (id) => { void fetch(`/api/reminders/${id}`, { method: "PATCH", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ status: "cancelled", mode: "manual" }) }).then(() => loadWorkspace(fetch).then(setSnapshot)); } : undefined}
             />
           ) : null}
+          {route === "/documents" ? (
+            <DocumentPage
+              onCreate={(input) => {
+                void postJson(fetch, "/api/documents", input).then(async (response) => {
+                  const body = (await response.json().catch(() => ({}))) as { filename?: string; contentType?: string; base64?: string; error?: string };
+                  if (!response.ok || !body.base64 || !body.filename || !body.contentType) {
+                    setSaveError(body.error || "Document was not saved.");
+                    setPendingAttachment(null);
+                    return;
+                  }
+                  setPendingAttachment({ filename: body.filename, contentType: body.contentType, base64: body.base64 });
+                  setSavedDocuments([{ filename: body.filename }]);
+                  setSaveError(null);
+                });
+              }}
+              filename={savedDocuments[0]?.filename ?? null}
+              error={saveError}
+            />
+          ) : null}
           {route === "/drafts" ? (
             <>
               <DraftPage
@@ -165,7 +197,7 @@ export function App() {
                       text: draft.text,
                       threadId: selected?.threadId,
                       inReplyTo: selected?.providerMessageId,
-                      attachments: draft.documents,
+                      attachments: pendingAttachment ? [...draft.documents, pendingAttachment] : draft.documents,
                     },
                     { "idempotency-key": crypto.randomUUID() },
                   ).then(async (response) => {
@@ -217,6 +249,16 @@ export function App() {
               }}
               onImap={(input) => {
                 void postJson(fetch, "/api/mailboxes/imap", input).then(() => loadWorkspace(fetch).then(setSnapshot));
+              }}
+            />
+          ) : null}
+          {route === "/login" ? (
+            <LoginPage
+              onRegister={(input) => {
+                void postJson(fetch, "/api/auth/register", input);
+              }}
+              onPasskey={(username) => {
+                void postJson(fetch, "/api/auth/webauthn/options", { username, kind: "webauthn.get" });
               }}
             />
           ) : null}

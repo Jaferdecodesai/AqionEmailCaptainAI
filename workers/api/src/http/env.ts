@@ -10,4 +10,6 @@ export type AppEnv = {
   OUTLOOK_CLIENT_SECRET?: string;
   PUBLIC_APP_ORIGIN?: string;
   TOKEN_ENCRYPTION_KEY?: string;
+  GOOGLE_DRIVE_CLIENT_ID?: string;
+  ADMIN_PLAN_TOKEN?: string;
 };

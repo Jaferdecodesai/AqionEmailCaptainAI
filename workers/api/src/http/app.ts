@@ -6,6 +6,8 @@ import {
   PRODUCT_NAME,
   SIGN_IN_UNCONFIGURED_COPY,
   assertNoSendRoute,
+  clientDataMatches,
+  credentialNotice,
   selectPlanIntent,
 } from "@emailcapain/domain";
 import type { FetchLike } from "../providers/guard";
@@ -36,14 +38,16 @@ export function createApp(input: {
   assertNoSendRoute(API_ROUTES);
   const app = new Hono();
   const fetchImpl = input.fetchImpl ?? ((url: string, init?: RequestInit) => fetch(url, init));
+  const store = input.store ?? createMemoryStore();
+  const now = input.now ?? (() => new Date().toISOString());
   registerWorkspaceRoutes(app, {
     env: input.env,
     sessionWorkspaceId: input.sessionWorkspaceId,
     mailboxes: input.mailboxes,
-    store: input.store ?? createMemoryStore(),
+    store,
     fetchImpl,
     tokenKey: input.tokenKey,
-    now: input.now ?? (() => new Date().toISOString()),
+    now,
     exchangeCode: input.exchangeCode,
     exchangeRefresh: input.exchangeRefresh,
     verifyGmailHook: input.verifyGmailHook,
@@ -60,6 +64,152 @@ export function createApp(input: {
     c.header("set-cookie", `ec_session=${workspaceId}; HttpOnly; Path=/; SameSite=Lax`);
     return c.json({ workspaceId, auth: "dev" });
   });
+  async function encryptPush(value: string, key: Uint8Array): Promise<string> {
+    const { encryptRefreshToken } = await import("../crypto/tokens");
+    return encryptRefreshToken(value, key);
+  }
+
+  function devWorkspace(): string | null {
+    if (input.env.AUTH_MODE !== "dev" || input.env.ENVIRONMENT === "production") return null;
+    return input.sessionWorkspaceId ?? "dev-workspace";
+  }
+
+  app.post("/api/auth/register", async (c) => {
+    const workspaceId = devWorkspace();
+    if (!workspaceId) return c.json({ error: SIGN_IN_UNCONFIGURED_COPY }, 409);
+    if (!input.tokenKey) return c.json({ error: "Credential encryption is not configured." }, 409);
+    const body = (await c.req.json().catch(() => ({}))) as { username?: string; accountEmail?: string; password?: string };
+    if (!body.username || !body.accountEmail || !body.password) return c.json({ error: "Account fields are required." }, 400);
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(body.password), "PBKDF2", false, ["deriveBits"]);
+    const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: 10000, hash: "SHA-256" }, key, 256));
+    let binary = "";
+    for (const byte of bits) binary += String.fromCharCode(byte);
+    let saltText = "";
+    for (const byte of salt) saltText += String.fromCharCode(byte);
+    await store.upsertUser({
+      id: crypto.randomUUID(),
+      workspaceId,
+      username: body.username,
+      accountEmail: body.accountEmail,
+      passwordHash: `${btoa(saltText)}.${btoa(binary)}`,
+      createdAt: now(),
+    });
+    return c.json({ username: body.username, passwordStored: false });
+  });
+
+  app.post("/api/auth/webauthn/options", async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { username?: string; kind?: "webauthn.create" | "webauthn.get" };
+    if (!body.username) return c.json({ error: "Username is required." }, 400);
+    const challenge = crypto.randomUUID();
+    await store.putChallenge({
+      id: crypto.randomUUID(),
+      username: body.username,
+      challenge,
+      kind: body.kind === "webauthn.get" ? "webauthn.get" : "webauthn.create",
+      expiresAt: new Date(Date.parse(now()) + 5 * 60 * 1000).toISOString(),
+    });
+    return c.json({ challenge, rpId: "emailcaptain", userVerification: "preferred" });
+  });
+
+  app.post("/api/auth/webauthn/finish", async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as {
+      username?: string;
+      kind?: "webauthn.create" | "webauthn.get";
+      clientDataJson?: string;
+      credentialId?: string;
+      publicKey?: string;
+    };
+    const kind = body.kind === "webauthn.get" ? "webauthn.get" : "webauthn.create";
+    const issued = body.username ? await store.takeChallenge(body.username, kind) : null;
+    if (!issued || !body.clientDataJson || !clientDataMatches({ clientDataJson: body.clientDataJson, challenge: issued.challenge, type: kind })) {
+      return c.json({ error: "Passkey challenge did not match." }, 409);
+    }
+    const user = await store.findUserByUsername(body.username!);
+    if (!user) return c.json({ error: "Account was not found." }, 404);
+    if (kind === "webauthn.create") {
+      if (!body.credentialId || !body.publicKey) return c.json({ error: "Passkey fields are required." }, 400);
+      await store.putCredential({ credentialId: body.credentialId, userId: user.id, publicKey: body.publicKey, createdAt: now() });
+    }
+    return c.json({ username: user.username, workspaceId: user.workspaceId, passwordStored: false });
+  });
+
+  app.post("/api/mailboxes/:id/credential-health", async (c) => {
+    const workspaceId = devWorkspace();
+    if (!workspaceId) return c.json({ error: SIGN_IN_UNCONFIGURED_COPY }, 409);
+    const body = (await c.req.json().catch(() => ({}))) as { expiresAt?: string | null; status?: "active" | "revoked" | "auth_failed"; expoPushToken?: string };
+    const status = body.status === "revoked" || body.status === "auth_failed" ? body.status : "active";
+    if (body.expoPushToken && !input.tokenKey) return c.json({ error: "Credential encryption is not configured." }, 409);
+    await store.putCredentialHealth({
+      mailboxId: c.req.param("id"),
+      workspaceId,
+      expiresAt: body.expiresAt ?? null,
+      status,
+      notifiedFor: body.expoPushToken && input.tokenKey ? "push" : null,
+    });
+    if (body.expoPushToken && input.tokenKey) {
+      await store.enqueueNotice({
+        id: crypto.randomUUID(),
+        workspaceId,
+        channel: "push",
+        destination: await encryptPush(body.expoPushToken, input.tokenKey),
+        subject: "Mailbox credential",
+        body: "Push queued. Expo delivery is not called from this server.",
+        createdAt: now(),
+      });
+    }
+    return c.json({ mailboxId: c.req.param("id"), status, pushSent: false });
+  });
+
+  app.get("/api/notifications", async (c) => {
+    const workspaceId = devWorkspace();
+    if (!workspaceId) return c.json({ error: SIGN_IN_UNCONFIGURED_COPY }, 409);
+    const rows = await store.listCredentialHealth(workspaceId);
+    const banners: string[] = [];
+    for (const row of rows) {
+      const notice = credentialNotice({ now: now(), expiresAt: row.expiresAt, status: row.status as "active" | "revoked" | "auth_failed" });
+      if (!notice.banner) continue;
+      banners.push(notice.banner);
+      const marker = `${row.status}:${row.expiresAt ?? ""}`;
+      if (notice.notify && row.notifiedFor !== marker) {
+        const account = (await store.listUsers(workspaceId))[0];
+        if (account) {
+          await store.enqueueNotice({
+            id: crypto.randomUUID(),
+            workspaceId,
+            channel: "email",
+            destination: account.accountEmail,
+            subject: "Mailbox credential",
+            body: notice.banner,
+            createdAt: now(),
+          });
+        }
+        await store.enqueueNotice({
+          id: crypto.randomUUID(),
+          workspaceId,
+          channel: "in_app",
+          destination: workspaceId,
+          subject: "Mailbox credential",
+          body: notice.banner,
+          createdAt: now(),
+        });
+        await store.putCredentialHealth({ ...row, workspaceId, notifiedFor: marker });
+      }
+    }
+    const queued = await store.listNotices(workspaceId);
+    return c.json({ banners, queued, mailboxSend: false });
+  });
+
+  app.get("/api/drive/sandbox", async (c) => {
+    const workspaceId = devWorkspace();
+    if (!workspaceId) return c.json({ error: SIGN_IN_UNCONFIGURED_COPY }, 409);
+    const account = await store.ensureWorkspace(workspaceId);
+    if (account.cap < 2) return c.json({ error: "plan_required", scope: "https://www.googleapis.com/auth/drive.file" }, 409);
+    const scope = "https://www.googleapis.com/auth/drive.file";
+    if (!input.env.GOOGLE_DRIVE_CLIENT_ID) return c.json({ configured: false, scope, error: "Google Drive is not configured." });
+    return c.json({ configured: true, scope, clientId: input.env.GOOGLE_DRIVE_CLIENT_ID });
+  });
+
   app.get("/api/billing", (c) =>
     c.json({
       banner: CHARGING_BANNER,
