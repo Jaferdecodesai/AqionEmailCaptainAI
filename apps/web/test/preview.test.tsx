@@ -31,7 +31,7 @@ describe("api-backed preview", () => {
     );
     render(<App />);
     expect(await screen.findByText(SIGN_IN_UNCONFIGURED_COPY)).toBeTruthy();
-    expect(screen.getByText("Illustrative preview · not a live mailbox")).toBeTruthy();
+    expect(screen.getByText("Sample data · not a live mailbox")).toBeTruthy();
     expect(screen.queryByText(CHARGING_BANNER)).toBeNull();
     expect(screen.queryByText(OAUTH_UNCONFIGURED_COPY)).toBeNull();
     expect(screen.queryByRole("button", { name: "Connect Gmail" })).toBeNull();

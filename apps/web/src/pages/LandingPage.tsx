@@ -1,7 +1,22 @@
+import { useState } from "react";
 import { PRODUCT_NAME } from "@emailcapain/domain";
 import { GraffitiEmblem } from "../brand/GraffitiEmblem";
 
+const SAMPLE_MAIL = [
+  { id: "s1", category: "needs_reply", subject: "Sample: Lease question", from: "sample.sender@example.com" },
+  { id: "s2", category: "important", subject: "Sample: Invoice 104", from: "sample.billing@example.com" },
+  { id: "s3", category: "later", subject: "Sample: Read this weekend", from: "sample.notes@example.com" },
+  { id: "s4", category: "newsletters", subject: "Sample: Weekly digest", from: "sample.news@example.com" },
+  { id: "s5", category: "notifications", subject: "Sample: Sign-in alert", from: "sample.notify@example.com" },
+] as const;
+
+const SAMPLE_CATEGORIES = ["all", "needs_reply", "important", "later", "newsletters", "notifications"] as const;
+
 export function LandingPage(props: { onNavigate?: (path: string) => void; signInConfigured?: boolean }) {
+  const [category, setCategory] = useState<(typeof SAMPLE_CATEGORIES)[number]>("all");
+  const [docTitle, setDocTitle] = useState("Sample brief");
+  const [docText, setDocText] = useState("This sample document is not saved and is not attached to any mailbox.");
+  const visible = category === "all" ? SAMPLE_MAIL : SAMPLE_MAIL.filter((row) => row.category === category);
   const go = (path: string) => (event: { preventDefault(): void }) => {
     if (!props.onNavigate) return;
     event.preventDefault();
@@ -27,31 +42,62 @@ export function LandingPage(props: { onNavigate?: (path: string) => void; signIn
       <section className="hero">
         <div>
           <p className="eyebrow">For mailboxes you already control</p>
-          <h1 className="display">Triage the mail you keep. The draft stays in <em>your mailbox.</em></h1>
-          <p className="lede">EmailCaptain AI files what matters, parks junk you can undo, and saves a reply in Gmail or Outlook. You review and send it there.</p>
+          <h1 className="display">Sort the mail. Write the document. The draft stays in <em>your mailbox.</em></h1>
+          <p className="lede">EmailCaptain AI files what matters, parks junk you can undo, and saves a reply plus a PDF, Word, or spreadsheet draft in the mailbox you connect. You review and send it there.</p>
           <div className="hero-actions">
             <a className="btn btn-glow" href="/mailboxes" onClick={go("/mailboxes")}>Connect a mailbox</a>
             <a className="btn btn-secondary" href="/inbox" onClick={go("/inbox")}>Open workspace</a>
           </div>
           <p className="trust"><span>No send action</span><span>Charging is off</span><span>Bodies are not stored</span></p>
         </div>
-        <aside className="preview-card" aria-label="Illustrative preview, not a live mailbox">
-          <div className="preview-kicker">Illustrative preview · not a live mailbox</div>
+        <aside className="preview-card" aria-label="Sample data, not a live mailbox">
+          <div className="preview-kicker">Sample data · not a live mailbox</div>
           <div className="preview-chrome">
             <div className="preview-side">
-              <strong>Accounts</strong>
-              <span>No mailbox linked</span>
               <strong>Categories</strong>
-              <span>Needs reply</span>
-              <span>Later</span>
-              <span>Newsletters</span>
+              {SAMPLE_CATEGORIES.map((item) => (
+                <button key={item} type="button" aria-pressed={category === item} onClick={() => setCategory(item)}>
+                  {item === "all" ? "All" : item.replaceAll("_", " ")}
+                </button>
+              ))}
             </div>
             <div className="preview-list">
-              <div className="preview-row muted">Headers appear here after you connect.</div>
-              <div className="preview-row muted">Nothing in this frame is your mail.</div>
+              {visible.map((row) => (
+                <div className="preview-row" key={row.id}>
+                  <strong>{row.subject}</strong>
+                  <div className="muted">{row.from}</div>
+                </div>
+              ))}
+              <p className="muted">Sample data only. These rows are not messages from a mailbox.</p>
             </div>
           </div>
+          <div className="sample-doc">
+            <p className="eyebrow">Sample document</p>
+            <label>
+              Title
+              <input aria-label="Sample document title" value={docTitle} onChange={(event) => setDocTitle(event.target.value)} />
+            </label>
+            <label>
+              Text
+              <textarea aria-label="Sample document text" value={docText} onChange={(event) => setDocText(event.target.value)} />
+            </label>
+            <p className="muted">Sample data. Editing here does not create a file or attach it to mail.</p>
+          </div>
         </aside>
+      </section>
+      <section className="workflow" aria-label="Workflow">
+        <article className="flow-card flow-blue">
+          <h2>Triage</h2>
+          <p>Needs reply, important, later, newsletters, and notifications stay suggestions until you apply them.</p>
+        </article>
+        <article className="flow-card flow-lime">
+          <h2>Drafts</h2>
+          <p>The reply waits in your provider drafts folder. EmailCaptain AI does not send it.</p>
+        </article>
+        <article className="flow-card flow-coral">
+          <h2>Documents</h2>
+          <p>Write a PDF, Word file, or spreadsheet, then attach it when you save the draft.</p>
+        </article>
       </section>
       <section className="promise" id="promise">
         <article className="promise-dark">
