@@ -42,7 +42,7 @@ export default function Home() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: mobileTheme.background, padding: 20, paddingTop: 28 },
-  kicker: { color: mobileTheme.lime, fontSize: 13, fontWeight: "700", letterSpacing: 1.2, textTransform: "uppercase" },
+  kicker: { color: mobileTheme.primary, fontSize: 14, fontWeight: "700", letterSpacing: 1.2, textTransform: "uppercase" },
   title: { color: mobileTheme.text, fontSize: 34, fontWeight: "600", letterSpacing: -0.8, marginTop: 8 },
   copy: { color: mobileTheme.muted, fontSize: 15, marginTop: 8, marginBottom: 18 },
   card: { backgroundColor: mobileTheme.card, borderRadius: 18, borderWidth: 1, borderColor: mobileTheme.border, padding: 16 },

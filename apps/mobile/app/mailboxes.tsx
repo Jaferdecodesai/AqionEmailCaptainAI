@@ -37,5 +37,5 @@ const styles = StyleSheet.create({
   card: { backgroundColor: mobileTheme.card, borderRadius: 16, borderWidth: 1, borderColor: mobileTheme.border, padding: 14, marginBottom: 10 },
   provider: { color: mobileTheme.text, fontSize: 16, fontWeight: "700", textTransform: "capitalize" },
   copy: { color: mobileTheme.muted, marginTop: 4 },
-  action: { color: mobileTheme.lime, marginTop: 10, fontWeight: "700" },
+  action: { color: mobileTheme.primary, marginTop: 10, fontWeight: "700" },
 });

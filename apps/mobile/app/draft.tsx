@@ -45,7 +45,7 @@ export default function Draft() {
     <View style={{ backgroundColor: mobileTheme.background, padding: 16, gap: 10 }}>
       <Text style={{ color: mobileTheme.text, fontSize: 22 }}>Draft</Text>
       <Text style={{ color: mobileTheme.muted }}>{status}</Text>
-      {providerDraftId ? <Text style={{ color: mobileTheme.lime }}>{providerDraftId}</Text> : null}
+      {providerDraftId ? <Text style={{ color: mobileTheme.text }}>{providerDraftId}</Text> : null}
       <Text style={{ color: mobileTheme.muted }}>{ASSISTANCE_OFF_COPY}</Text>
       <Text style={{ color: mobileTheme.muted }}>
         Fill Document to attach a text file with this draft. PDF and Word files are attached from the web workspace. Assistance stays off.
