@@ -1,5 +1,4 @@
 import {
-  HOSTINGER_DEFERRED_COPY,
   OAUTH_UNCONFIGURED_COPY,
   SIGN_IN_UNCONFIGURED_COPY,
 } from "@emailcapain/domain";
@@ -61,7 +60,6 @@ export function unconfiguredWorkspace(): WorkspaceSnapshot {
     notices: [
       SIGN_IN_UNCONFIGURED_COPY,
       OAUTH_UNCONFIGURED_COPY,
-      HOSTINGER_DEFERRED_COPY,
       "No messages in this workspace.",
       "No reminders yet.",
     ],
@@ -100,7 +98,7 @@ export async function loadWorkspace(fetchImpl: FetchLike): Promise<WorkspaceSnap
     : { reminders: [] };
   const consentBody = consentResponse.ok ? ((await consentResponse.json()) as { granted?: boolean }) : { granted: false };
   const mailboxes = mailboxBody.mailboxes ?? [];
-  const connected = mailboxes.find((mailbox) => mailbox.connectionState === "connected" && mailbox.id && mailbox.provider !== "hostinger");
+  const connected = mailboxes.find((mailbox) => mailbox.connectionState === "connected" && mailbox.id);
   let messages: MessageSnapshot[] = [];
   let drafts: DraftSnapshot[] = [];
   let syncNotice: string | null = null;
@@ -124,7 +122,7 @@ export async function loadWorkspace(fetchImpl: FetchLike): Promise<WorkspaceSnap
   const reminders = reminderBody.reminders ?? [];
   const notices = [
     mailboxBody.oauthMode === "configured" ? "" : OAUTH_UNCONFIGURED_COPY,
-    mailboxes.some((mailbox) => mailbox.provider === "hostinger") ? HOSTINGER_DEFERRED_COPY : "",
+    "",
     syncNotice ?? "",
     messages.length === 0 && !syncNotice ? "No messages in this workspace." : "",
     reminders.length === 0 ? "No reminders yet." : "",

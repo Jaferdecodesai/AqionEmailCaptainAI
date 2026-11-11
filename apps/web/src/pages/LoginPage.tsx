@@ -2,6 +2,8 @@ import { useState } from "react";
 
 export function LoginPage(props: {
   onRegister?: (input: { username: string; accountEmail: string; password: string }) => void;
+  onLogin?: (input: { username: string; password: string }) => void;
+  onRegisterPasskey?: (username: string) => void;
   onPasskey?: (username: string) => void;
   message?: string | null;
 }) {
@@ -38,8 +40,10 @@ export function LoginPage(props: {
           New password
           <input name="new-password" aria-label="New password" type="password" autoComplete="new-password" value={nextPassword} onChange={(event) => setNextPassword(event.target.value)} />
         </label>
-        <button className="solid" type="submit">Create account</button>
-        <button type="button" onClick={() => props.onPasskey?.(username)}>Use a passkey</button>
+        <button className="btn btn-primary" type="submit">Create account</button>
+        <button type="button" onClick={() => props.onLogin?.({ username, password })}>Sign in</button>
+        <button type="button" onClick={() => props.onRegisterPasskey?.(username)}>Register a passkey</button>
+        <button type="button" onClick={() => props.onPasskey?.(username)}>Sign in with a passkey</button>
       </form>
     </section>
   );

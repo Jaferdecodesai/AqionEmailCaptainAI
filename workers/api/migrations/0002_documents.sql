@@ -46,6 +46,15 @@ CREATE TABLE credential_health (
   notified_for TEXT
 );
 
+CREATE TABLE drive_files (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  mime_type TEXT NOT NULL,
+  web_view_link TEXT,
+  created_at TEXT NOT NULL
+);
+
 CREATE TABLE notification_outbox (
   id TEXT PRIMARY KEY,
   workspace_id TEXT NOT NULL,

@@ -10,7 +10,7 @@ import {
   ADMIN_CONSENT_COPY,
   GMAIL_IDENTITY_SCOPES,
   GMAIL_MAIL_SCOPE,
-  HOSTINGER_DEFERRED_COPY,
+  buildImapAppend,
   OAUTH_UNCONFIGURED_COPY,
   OUTLOOK_SCOPES,
   SIGN_IN_UNCONFIGURED_COPY,
@@ -31,6 +31,7 @@ import {
 } from "@emailcapain/domain";
 import type { Context, Hono } from "hono";
 import { saveProviderDraft } from "../drafts/saveDraft";
+import { createTlsImapSession, type ImapSession } from "../providers/imapWire";
 import { moveToTrash, undoTrash } from "../junk/trash";
 import { decryptRefreshToken, encryptRefreshToken } from "../crypto/tokens";
 import { buildGmailAuthUrl, gmailCreateDraft, gmailListMetadata, gmailReadMetadata, gmailTrash, gmailUndoTrash } from "../providers/gmail";
@@ -82,6 +83,7 @@ export type RouteContext = {
   verifyOutlookHook?: (request: Request) => Promise<boolean> | boolean;
   ingest?: { send(job: IngestJob): Promise<void> };
   rateHits?: Map<string, number[]>;
+  imapSession?: ImapSession;
 };
 
 type RouteApp = Hono;
@@ -210,8 +212,20 @@ export function registerWorkspaceRoutes(app: RouteApp, ctx: RouteContext): void 
     if (!mailbox.refreshTokenCiphertext || !ctx.tokenKey || !ctx.exchangeRefresh) return null;
     if (mailbox.provider !== "gmail" && mailbox.provider !== "outlook") return null;
     const refreshToken = await decryptRefreshToken(mailbox.refreshTokenCiphertext, ctx.tokenKey);
-    const exchanged = await ctx.exchangeRefresh({ provider: mailbox.provider, refreshToken, fetchImpl: ctx.fetchImpl });
-    return exchanged.accessToken;
+    try {
+      const exchanged = await ctx.exchangeRefresh({ provider: mailbox.provider, refreshToken, fetchImpl: ctx.fetchImpl });
+      if (!exchanged.accessToken) throw new Error("auth_failed");
+      return exchanged.accessToken;
+    } catch (error) {
+      await ctx.store.putCredentialHealth({
+        mailboxId: mailbox.id,
+        workspaceId: mailbox.workspaceId,
+        expiresAt: null,
+        status: "auth_failed",
+        notifiedFor: null,
+      });
+      throw error;
+    }
   }
 
   async function remember(row: Omit<MessageMeta, "id"> & { id?: string }, markers: string[]): Promise<MessageMeta> {
@@ -307,19 +321,6 @@ export function registerWorkspaceRoutes(app: RouteApp, ctx: RouteContext): void 
     const workspace = workspaceId(c)!;
     await ctx.store.ensureWorkspace(workspace);
     const rows = await ctx.store.listMailboxes(workspace);
-    if (!rows.some((row) => row.provider === "hostinger")) {
-      rows.push({
-        id: "hostinger",
-        workspaceId: workspace,
-        provider: "hostinger",
-        emailAddress: "",
-        connectionState: "deferred",
-        refreshTokenCiphertext: null,
-        scopes: "",
-        historyCursor: null,
-        deltaLink: null,
-      });
-    }
     return c.json({
       oauthMode: ctx.env.OAUTH_MODE === "configured" ? "configured" : "unconfigured",
       mailboxes: rows.map(publicMailbox),
@@ -440,6 +441,17 @@ export function registerWorkspaceRoutes(app: RouteApp, ctx: RouteContext): void 
     const host = preset.host || body.host || "";
     if (!host) return c.json({ error: "IMAP host is required." }, 400);
     assertSmtpProbe(smtpProbeCommands());
+    const session = ctx.imapSession ?? createTlsImapSession();
+    const loggedIn = await session.login({
+      host,
+      port: preset.port,
+      secure: true,
+      username: body.emailAddress,
+      password: body.appPassword,
+    });
+    if (!loggedIn.ok) {
+      return c.json({ connectionState: "auth_failed", error: "IMAP login failed.", passwordStored: false }, 401);
+    }
     const workspace = workspaceId(c)!;
     await ctx.store.ensureWorkspace(workspace);
     const id = crypto.randomUUID();
@@ -454,11 +466,18 @@ export function registerWorkspaceRoutes(app: RouteApp, ctx: RouteContext): void 
       historyCursor: null,
       deltaLink: null,
     });
+    const expiresAt = (body as { expiresAt?: string }).expiresAt ?? null;
+    if (expiresAt) {
+      await ctx.store.putCredentialHealth({ mailboxId: id, workspaceId: workspace, expiresAt, status: "active", notifiedFor: null });
+    }
     return c.json({
       mailboxId: id,
       provider: preset.provider,
       connectionState: "connected",
       emailAddress: body.emailAddress,
+      host,
+      port: preset.port,
+      tls: preset.tls,
       instructions: preset.instructions,
       passwordStored: false,
     });
@@ -606,7 +625,6 @@ export function registerWorkspaceRoutes(app: RouteApp, ctx: RouteContext): void 
     const workspace = workspaceId(c)!;
     const mailbox = await mailboxFor(workspace, c.req.param("id"));
     if (!mailbox) return c.json({ error: "Not found" }, 404);
-    if (mailbox.provider === "hostinger") return c.json({ error: HOSTINGER_DEFERRED_COPY }, 409);
     if (!(await ctx.store.getConsent(workspace))) return c.json({ error: "body processing consent is required" }, 409);
     const idempotencyKey = c.req.header("idempotency-key");
     if (!idempotencyKey) return c.json({ error: "Idempotency-Key is required." }, 400);
@@ -626,6 +644,67 @@ export function registerWorkspaceRoutes(app: RouteApp, ctx: RouteContext): void 
     };
     if (!body.from || !body.to?.length || body.to.some((address) => !address.trim()) || !body.subject || !body.text) {
       return c.json({ error: "Draft fields are required." }, 400);
+    }
+    const imapProviders = new Set(["yahoo", "icloud", "zoho", "aol", "hostinger", "imap"]);
+    if (imapProviders.has(mailbox.provider)) {
+      if (!ctx.tokenKey || !mailbox.refreshTokenCiphertext) return c.json({ error: "Credential encryption is not configured." }, 409);
+      try {
+        const password = await decryptRefreshToken(mailbox.refreshTokenCiphertext, ctx.tokenKey);
+        const parsed = /^imap:([^:]+):(\d+):(.+)$/.exec(mailbox.scopes);
+        if (!parsed?.[1] || !parsed[2] || !parsed[3]) return c.json({ error: "IMAP host is required." }, 400);
+        const attachments = decodeDocuments(body.attachments ?? []);
+        const { buildGmailDraftRaw } = await import("@emailcapain/domain");
+        const raw = buildGmailDraftRaw({
+          from: body.from,
+          to: body.to,
+          subject: body.subject,
+          text: body.text,
+          attachments,
+        }).raw;
+        const planned = buildImapAppend({ folder: parsed[3], raw });
+        const session = ctx.imapSession ?? createTlsImapSession();
+        const appended = await session.append({
+          host: parsed[1],
+          port: Number(parsed[2]),
+          secure: true,
+          username: mailbox.emailAddress,
+          password,
+          folder: parsed[3],
+          raw,
+        });
+        if (!appended.ok || appended.command !== planned.command || /MAIL FROM|RCPT TO|\bDATA\b/i.test(appended.command)) {
+          if (!appended.ok && appended.error === "auth_failed") {
+            await ctx.store.putCredentialHealth({
+              mailboxId: mailbox.id,
+              workspaceId: workspace,
+              expiresAt: null,
+              status: "auth_failed",
+              notifiedFor: null,
+            });
+          }
+          return c.json({ error: "Provider request failed.", passwordStored: false }, 502);
+        }
+        await ctx.store.insertDraft({
+          id: crypto.randomUUID(),
+          workspaceId: workspace,
+          mailboxId: mailbox.id,
+          providerDraftId: appended.uid,
+          subject: body.subject,
+          toAddresses: body.to.join(","),
+          idempotencyKey,
+        });
+        return c.json({
+          providerDraftId: appended.uid,
+          location: "provider",
+          openUrl: null,
+          documents: attachments.map((attachment) => ({ filename: attachment.filename, contentType: attachment.contentType })),
+          undoSupported: DRAFT_UNDO_SUPPORTED,
+          command: "APPEND",
+        });
+      } catch (error) {
+        if (error instanceof Error && error.message === "invalid_document") return c.json({ error: "Attachment is not valid." }, 400);
+        return c.json({ error: "Provider request failed." }, 502);
+      }
     }
     try {
       const token = await accessToken(mailbox);
@@ -740,7 +819,7 @@ export function registerWorkspaceRoutes(app: RouteApp, ctx: RouteContext): void 
       (row) => row.createdAt.slice(0, 7) === month && (body.mailboxId ? row.mailboxId === body.mailboxId : true),
     ).length;
     const quota = assertDocQuota({ planIntent: plan, usedThisMonth: used });
-    if (!quota.ok) return c.json({ error: quota.reason, limit: quota.limit }, 409);
+    if (!quota.ok) return c.json({ error: quota.reason, limit: quota.limit, message: "Monthly document limit reached." }, 409);
     const file = buildOfficeFile({ kind: body.kind, title: body.title, text: body.text });
     const id = crypto.randomUUID();
     await ctx.store.insertDocument({
@@ -766,10 +845,43 @@ export function registerWorkspaceRoutes(app: RouteApp, ctx: RouteContext): void 
   app.get("/api/documents", async (c) => {
     const blocked = denied(c);
     if (blocked) return blocked;
-    const rows = await ctx.store.listDocuments(workspaceId(c)!);
+    const workspace = workspaceId(c)!;
+    const account = await ctx.store.ensureWorkspace(workspace);
+    const plan = account.cap >= 3 ? "three" : account.cap === 2 ? "two" : "one";
+    const rows = await ctx.store.listDocuments(workspace);
+    const month = ctx.now().slice(0, 7);
+    const used = rows.filter((row) => row.createdAt.slice(0, 7) === month).length;
+    const quota = assertDocQuota({ planIntent: plan, usedThisMonth: used });
     return c.json({
       documents: rows.map((row) => ({ id: row.id, title: row.title, kind: row.kind, createdAt: row.createdAt })),
+      used,
+      limit: quota.ok ? assertDocQuota({ planIntent: plan, usedThisMonth: 0 }).ok ? (plan === "three" ? 20 : plan === "two" ? 15 : 10) : 0 : quota.limit,
     });
+  });
+  app.get("/api/documents/:id", async (c) => {
+    const blocked = denied(c);
+    if (blocked) return blocked;
+    if (!ctx.tokenKey) return c.json({ error: "Credential encryption is not configured." }, 409);
+    const row = await ctx.store.getDocument(workspaceId(c)!, c.req.param("id"));
+    if (!row) return c.json({ error: "Not found" }, 404);
+    return c.json({ id: row.id, title: row.title, kind: row.kind, text: await decryptRefreshToken(row.contentCiphertext, ctx.tokenKey) });
+  });
+  app.patch("/api/documents/:id", async (c) => {
+    const blocked = denied(c);
+    if (blocked) return blocked;
+    if (!ctx.tokenKey) return c.json({ error: "Credential encryption is not configured." }, 409);
+    const workspace = workspaceId(c)!;
+    const row = await ctx.store.getDocument(workspace, c.req.param("id"));
+    if (!row) return c.json({ error: "Not found" }, 404);
+    const body = (await c.req.json().catch(() => ({}))) as { title?: string; text?: string };
+    if (!body.title || body.text === undefined) return c.json({ error: "Document fields are required." }, 400);
+    row.title = body.title;
+    row.contentCiphertext = await encryptRefreshToken(body.text, ctx.tokenKey);
+    await ctx.store.updateDocument(row);
+    const file = buildOfficeFile({ kind: row.kind, title: row.title, text: body.text });
+    let binary = "";
+    for (const byte of file.bytes) binary += String.fromCharCode(byte);
+    return c.json({ id: row.id, filename: file.filename, contentType: file.contentType, base64: btoa(binary), storedAs: "ciphertext", counted: false });
   });
 
   app.get("/api/reminders", async (c) => {

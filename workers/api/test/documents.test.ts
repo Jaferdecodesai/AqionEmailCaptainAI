@@ -45,6 +45,20 @@ describe("workspace documents", () => {
       body: JSON.stringify({ kind: "xlsx", title: "Over", text: "x" }),
     });
     expect(blocked.status).toBe(409);
-    expect(await blocked.json()).toMatchObject({ error: "doc_quota", limit: 10 });
+    expect(await blocked.json()).toMatchObject({ error: "doc_quota", limit: 10, message: "Monthly document limit reached." });
+    const again = await app.request("/api/documents");
+    const listBody = (await again.json()) as { documents: { id: string }[] };
+    expect(JSON.stringify(listBody)).not.toContain("Please review");
+    const opened = await app.request(`/api/documents/${listBody.documents[0]?.id}`);
+    expect(await opened.json()).toMatchObject({ text: "Please review" });
+    const edited = await app.request(`/api/documents/${listBody.documents[0]?.id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title: "Brief", text: "Edited review" }),
+    });
+    expect(edited.status).toBe(200);
+    const editedBody = (await edited.json()) as { counted?: boolean; base64: string };
+    expect(editedBody.counted).toBe(false);
+    expect(atob(editedBody.base64)).toContain("%PDF");
   });
 });

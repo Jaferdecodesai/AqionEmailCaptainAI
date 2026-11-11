@@ -231,6 +231,10 @@ export function createD1Store(db: D1Like): WorkspaceStore {
       await run("DELETE FROM webauthn_challenges WHERE id = ?1", [row.id]);
       return { challenge: String(row.challenge) };
     },
+    async listCredentials(userId) {
+      const rows = await many("SELECT credential_id FROM webauthn_credentials WHERE user_id = ?1", [userId]);
+      return rows.map((row) => ({ credentialId: String(row.credential_id) }));
+    },
     async putCredential(row) {
       await run(
         `INSERT INTO webauthn_credentials (credential_id, user_id, public_key, counter, created_at) VALUES (?1, ?2, ?3, 0, ?4)`,
@@ -278,6 +282,40 @@ export function createD1Store(db: D1Like): WorkspaceStore {
         body: String(row.body),
         createdAt: String(row.created_at),
       }));
+    },
+    async getDocument(workspaceId, id) {
+      const row = await one("SELECT * FROM workspace_documents WHERE workspace_id = ?1 AND id = ?2", [workspaceId, id]);
+      if (!row) return null;
+      return {
+        id: String(row.id),
+        workspaceId: String(row.workspace_id),
+        mailboxId: row.mailbox_id ? String(row.mailbox_id) : null,
+        kind: String(row.kind) as "pdf" | "docx" | "xlsx",
+        title: String(row.title),
+        contentCiphertext: String(row.content_ciphertext),
+        createdAt: String(row.created_at),
+      };
+    },
+    async updateDocument(row) {
+      await run(
+        `UPDATE workspace_documents SET title = ?1, content_ciphertext = ?2 WHERE id = ?3 AND workspace_id = ?4`,
+        [row.title, row.contentCiphertext, row.id, row.workspaceId],
+      );
+    },
+    async listDriveFiles(workspaceId) {
+      const rows = await many("SELECT * FROM drive_files WHERE workspace_id = ?1", [workspaceId]);
+      return rows.map((row) => ({
+        id: String(row.id),
+        name: String(row.name),
+        mimeType: String(row.mime_type),
+        webViewLink: row.web_view_link ? String(row.web_view_link) : null,
+      }));
+    },
+    async insertDriveFile(row) {
+      await run(
+        `INSERT INTO drive_files (id, workspace_id, name, mime_type, web_view_link, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)`,
+        [row.id, row.workspaceId, row.name, row.mimeType, row.webViewLink, row.createdAt],
+      );
     },
     async insertDocument(row) {
       await run(

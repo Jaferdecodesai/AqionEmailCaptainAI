@@ -14,11 +14,12 @@ describe("mobile screen model", () => {
     expect(billingLines().join(" ").toLowerCase()).not.toMatch(/pay now|subscribed/);
   });
 
-  it("shows deferred Hostinger and unconfigured OAuth without a connected claim", () => {
-    const lines = mailboxLines({ oauthMode: "unconfigured", hostinger: "deferred" });
+  it("shows Hostinger IMAP and unconfigured OAuth without a connected claim", () => {
+    const lines = mailboxLines({ oauthMode: "unconfigured", hostinger: "imap" });
     expect(lines).toContain(OAUTH_UNCONFIGURED_COPY);
-    expect(lines).toContain(HOSTINGER_DEFERRED_COPY);
+    expect(lines.join(" ")).toContain("imap.hostinger.com");
     expect(lines).not.toContain("Connected");
+    expect(lines).not.toContain(HOSTINGER_DEFERRED_COPY);
   });
 
   it("separates an unsaved draft from a provider draft and keeps assistance off", () => {

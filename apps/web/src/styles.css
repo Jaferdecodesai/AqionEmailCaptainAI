@@ -72,12 +72,12 @@ button:focus-visible, a:focus-visible, input:focus, textarea:focus, select:focus
 .status-pill i, .status-dot { width: 8px; height: 8px; border-radius: 99px; background: #c4c4c8; display: inline-block; }
 .status-dot.on { background: var(--lime); }
 
-.hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(320px, 0.95fr); gap: 48px; align-items: center; padding: 42px 0 18px; }
+.hero { display: block; padding: 28px 0 8px; }
 .eyebrow { margin: 0 0 8px; color: var(--dim); font-size: 14px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; }
 .eyebrow.light { color: rgba(255, 255, 255, 0.72); }
-.display { margin: 0 0 18px; max-width: 16ch; font-size: clamp(36px, 3.6vw, 52px); line-height: 1.05; letter-spacing: -0.04em; font-weight: 500; text-wrap: balance; }
+.display { margin: 0 0 12px; max-width: none; font-size: clamp(32px, 3vw, 42px); line-height: 1.1; letter-spacing: -0.04em; font-weight: 500; text-wrap: balance; }
 .display em { font-style: normal; color: var(--blue); }
-.lede { margin: 0 0 22px; max-width: 38rem; color: #36363b; font-size: 18px; line-height: 1.45; }
+.lede { margin: 0 0 22px; max-width: 72rem; color: #36363b; font-size: 18px; line-height: 1.35; }
 .trust { margin: 18px 0 0; color: var(--dim); font-size: 14px; }
 .trust span { display: inline-flex; align-items: center; gap: 8px; }
 .trust span + span::before { content: ""; width: 4px; height: 4px; border-radius: 99px; background: #c6c6cc; }
@@ -97,6 +97,9 @@ button:focus-visible, a:focus-visible, input:focus, textarea:focus, select:focus
 .preview-side strong { color: var(--ink); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; }
 .preview-row { padding: 14px 0; border-bottom: 1px solid var(--line-soft); font-size: 14px; }
 
+.category-demo, .doc-section { margin-top: 28px; }
+.category-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.category-tabs button[aria-selected="true"] { background: var(--blue-soft); }
 .workflow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-top: 28px; align-items: stretch; }
 .flow-card, .flow-compact { background: #fff; border: 1px solid var(--line); border-radius: 24px; padding: 18px; display: flex; flex-direction: column; min-height: 240px; }
 .flow-compact { min-height: 0; }

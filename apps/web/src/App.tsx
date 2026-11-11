@@ -5,7 +5,8 @@ import { GraffitiEmblem } from "./brand/GraffitiEmblem";
 import { BillingPage } from "./pages/BillingPage";
 import { CleanupPage } from "./pages/CleanupPage";
 import { ConsentPage } from "./pages/ConsentPage";
-import { DocumentPage } from "./pages/DocumentPage";
+import { DocumentPage, type SavedDocument } from "./pages/DocumentPage";
+import { DrivePage } from "./pages/DrivePage";
 import { DraftPage } from "./pages/DraftPage";
 import { LandingPage } from "./pages/LandingPage";
 import { LoginPage } from "./pages/LoginPage";
@@ -19,6 +20,7 @@ const WORKSPACE = [
   ["/reminders", "Reminders"],
   ["/drafts", "Drafts"],
   ["/documents", "Documents"],
+  ["/drive", "Drive"],
   ["/rules", "Rules"],
   ["/mailboxes", "Mailboxes"],
   ["/settings", "Settings"],
@@ -52,6 +54,15 @@ export function App() {
   const [draftOpenUrl, setDraftOpenUrl] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savedDocuments, setSavedDocuments] = useState<{ filename: string }[]>([]);
+  const [library, setLibrary] = useState<SavedDocument[]>([]);
+  const [docUsage, setDocUsage] = useState<{ used: number; limit: number }>({ used: 0, limit: 10 });
+  const [driveState, setDriveState] = useState<{ configured: boolean; connected: boolean; scope: string; error: string | null; files: { id: string; name: string; webViewLink: string | null }[] }>({
+    configured: false,
+    connected: false,
+    scope: "https://www.googleapis.com/auth/drive.file",
+    error: "Google Drive is not configured.",
+    files: [],
+  });
   const [pendingAttachment, setPendingAttachment] = useState<{ filename: string; contentType: string; base64: string } | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionNote, setActionNote] = useState<string | null>(null);
@@ -59,6 +70,35 @@ export function App() {
   const [consentGranted, setConsentGranted] = useState(false);
   const [category, setCategory] = useState<(typeof CATEGORIES)[number]>("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (path === "/documents") {
+      void fetch("/api/documents", { credentials: "same-origin" }).then(async (response) => {
+        if (!response.ok) return;
+        const body = (await response.json()) as { documents?: SavedDocument[]; used?: number; limit?: number };
+        setLibrary(body.documents ?? []);
+        setDocUsage({ used: body.used ?? 0, limit: body.limit ?? 10 });
+      });
+    }
+    if (path === "/drive") {
+      void fetch("/api/drive/sandbox", { credentials: "same-origin" }).then(async (response) => {
+        const body = (await response.json().catch(() => ({}))) as {
+          configured?: boolean;
+          connected?: boolean;
+          scope?: string;
+          error?: string;
+          files?: { id: string; name: string; webViewLink: string | null }[];
+        };
+        setDriveState({
+          configured: body.configured === true,
+          connected: body.connected === true,
+          scope: body.scope ?? "https://www.googleapis.com/auth/drive.file",
+          error: body.error ?? (response.ok ? null : "Google Drive is not configured."),
+          files: body.files ?? [],
+        });
+      });
+    }
+  }, [path]);
 
   useEffect(() => {
     loadWorkspace(fetch)
@@ -180,12 +220,40 @@ export function App() {
           ) : null}
           {route === "/documents" ? (
             <DocumentPage
+              documents={library}
+              used={docUsage.used}
+              limit={docUsage.limit}
               onCreate={(input) => {
                 void postJson(fetch, "/api/documents", input).then(async (response) => {
+                  const body = (await response.json().catch(() => ({}))) as { id?: string; filename?: string; contentType?: string; base64?: string; error?: string; message?: string; limit?: number };
+                  if (!response.ok || !body.base64 || !body.filename || !body.contentType) {
+                    setSaveError(body.message || body.error || "Document was not saved.");
+                    setPendingAttachment(null);
+                    return;
+                  }
+                  setPendingAttachment({ filename: body.filename, contentType: body.contentType, base64: body.base64 });
+                  setSavedDocuments([{ filename: body.filename }]);
+                  if (body.id) setLibrary((current) => [...current, { id: body.id!, title: input.title, kind: input.kind }]);
+                  setDocUsage((current) => ({ ...current, used: current.used + 1 }));
+                  setSaveError(null);
+                });
+              }}
+              onOpen={async (id) => {
+                const response = await fetch(`/api/documents/${id}`, { credentials: "same-origin" });
+                if (!response.ok) return null;
+                const body = (await response.json()) as { text?: string };
+                return body.text ?? null;
+              }}
+              onUpdate={(input) => {
+                void fetch(`/api/documents/${input.id}`, {
+                  method: "PATCH",
+                  credentials: "same-origin",
+                  headers: { "content-type": "application/json" },
+                  body: JSON.stringify({ title: input.title, text: input.text }),
+                }).then(async (response) => {
                   const body = (await response.json().catch(() => ({}))) as { filename?: string; contentType?: string; base64?: string; error?: string };
                   if (!response.ok || !body.base64 || !body.filename || !body.contentType) {
                     setSaveError(body.error || "Document was not saved.");
-                    setPendingAttachment(null);
                     return;
                   }
                   setPendingAttachment({ filename: body.filename, contentType: body.contentType, base64: body.base64 });
@@ -193,8 +261,45 @@ export function App() {
                   setSaveError(null);
                 });
               }}
+              onDownload={() => {
+                if (!pendingAttachment) return;
+                const bytes = Uint8Array.from(atob(pendingAttachment.base64), (char) => char.charCodeAt(0));
+                const url = URL.createObjectURL(new Blob([bytes], { type: pendingAttachment.contentType }));
+                const link = document.createElement("a");
+                link.href = url;
+                link.download = pendingAttachment.filename;
+                link.click();
+                URL.revokeObjectURL(url);
+              }}
+              onAttach={() => go("/drafts")}
               filename={savedDocuments[0]?.filename ?? null}
               error={saveError}
+            />
+          ) : null}
+          {route === "/drive" ? (
+            <DrivePage
+              configured={driveState.configured}
+              connected={driveState.connected}
+              scope={driveState.scope}
+              error={driveState.error}
+              files={driveState.files}
+              onCreate={(input) => {
+                void postJson(fetch, "/api/drive/sandbox/files", input).then(async (response) => {
+                  const body = (await response.json().catch(() => ({}))) as { id?: string; name?: string; webViewLink?: string | null; error?: string };
+                  if (!response.ok || !body.id || !body.name) {
+                    setDriveState((current) => ({ ...current, error: body.error || "Google Drive is not configured." }));
+                    return;
+                  }
+                  setDriveState((current) => ({ ...current, error: null, files: [...current.files, { id: body.id!, name: body.name!, webViewLink: body.webViewLink ?? null }] }));
+                });
+              }}
+              onOpen={(id) => {
+                void fetch(`/api/drive/sandbox/files/${id}`, { credentials: "same-origin" }).then(async (response) => {
+                  const body = (await response.json().catch(() => ({}))) as { webViewLink?: string | null; error?: string };
+                  if (body.webViewLink) window.open(body.webViewLink, "_blank", "noopener");
+                  else setDriveState((current) => ({ ...current, error: body.error || "Google Drive is not configured." }));
+                });
+              }}
             />
           ) : null}
           {route === "/drafts" ? (
@@ -290,8 +395,46 @@ export function App() {
               onRegister={(input) => {
                 void postJson(fetch, "/api/auth/register", input);
               }}
+              onLogin={(input) => {
+                void postJson(fetch, "/api/auth/login", input);
+              }}
+              onRegisterPasskey={(username) => {
+                void postJson(fetch, "/api/auth/webauthn/options", { username, kind: "webauthn.create" }).then(async (response) => {
+                  if (!response.ok || !navigator.credentials?.create) return;
+                  const options = (await response.json()) as { challenge: string };
+                  const credential = await navigator.credentials.create({
+                    publicKey: {
+                      challenge: Uint8Array.from(options.challenge, (char) => char.charCodeAt(0)),
+                      rp: { name: "EmailCaptain AI" },
+                      user: { id: Uint8Array.from(username, (char) => char.charCodeAt(0)), name: username, displayName: username },
+                      pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+                    },
+                  });
+                  if (!credential) return;
+                  await postJson(fetch, "/api/auth/webauthn/finish", {
+                    username,
+                    kind: "webauthn.create",
+                    credentialId: credential.id,
+                    publicKey: "webauthn",
+                    clientDataJson: JSON.stringify({ type: "webauthn.create", challenge: options.challenge }),
+                  });
+                });
+              }}
               onPasskey={(username) => {
-                void postJson(fetch, "/api/auth/webauthn/options", { username, kind: "webauthn.get" });
+                void postJson(fetch, "/api/auth/webauthn/options", { username, kind: "webauthn.get" }).then(async (response) => {
+                  if (!response.ok || !navigator.credentials?.get) return;
+                  const options = (await response.json()) as { challenge: string };
+                  const credential = await navigator.credentials.get({
+                    publicKey: { challenge: Uint8Array.from(options.challenge, (char) => char.charCodeAt(0)) },
+                  });
+                  if (!credential) return;
+                  await postJson(fetch, "/api/auth/webauthn/finish", {
+                    username,
+                    kind: "webauthn.get",
+                    credentialId: credential.id,
+                    clientDataJson: JSON.stringify({ type: "webauthn.get", challenge: options.challenge }),
+                  });
+                });
               }}
             />
           ) : null}

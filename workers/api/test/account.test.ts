@@ -43,6 +43,29 @@ describe("account login, notices, and drive sandbox", () => {
       }),
     });
     expect(finished.status).toBe(200);
+    const signInOptions = await app.request("/api/auth/webauthn/options", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username: "ada", kind: "webauthn.get" }),
+    });
+    const signInChallenge = ((await signInOptions.json()) as { challenge: string }).challenge;
+    const signedIn = await app.request("/api/auth/webauthn/finish", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        username: "ada",
+        kind: "webauthn.get",
+        clientDataJson: JSON.stringify({ type: "webauthn.get", challenge: signInChallenge }),
+      }),
+    });
+    expect(signedIn.status).toBe(200);
+    const loggedIn = await app.request("/api/auth/login", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username: "ada", password: "correct horse" }),
+    });
+    expect(loggedIn.status).toBe(200);
+    expect(JSON.stringify(await loggedIn.json())).not.toContain("correct horse");
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
@@ -84,5 +107,36 @@ describe("account login, notices, and drive sandbox", () => {
     expect(body.queued.some((row) => row.channel === "email" && row.destination === "ada@example.com")).toBe(true);
     expect(body.queued.some((row) => row.destination.includes("mailbox"))).toBe(false);
     expect(fetchImpl).not.toHaveBeenCalled();
+    const created = createApp({
+      env: { ...env, GOOGLE_DRIVE_CLIENT_ID: "drive-client" },
+      fetchImpl: vi.fn(async (url: string) => {
+        fetchImpl(url);
+        if (String(url).includes("/files/file-1")) return jsonResponse({ id: "file-1", name: "EmailCaptain AI sandbox", webViewLink: "https://drive.google.com/file/d/file-1" });
+        return jsonResponse({ id: "file-1", name: "EmailCaptain AI sandbox", mimeType: "application/vnd.google-apps.folder", webViewLink: "https://drive.google.com/file/d/file-1" });
+      }),
+      store,
+      tokenKey: new Uint8Array(32).fill(3),
+      sessionWorkspaceId: "ws-login",
+      now: () => "2026-11-11T00:00:00.000Z",
+      driveAccessToken: "drive-token",
+    });
+    const folder = await created.request("/api/drive/sandbox/files", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "EmailCaptain AI sandbox", mimeType: "application/vnd.google-apps.folder" }),
+    });
+    expect(folder.status).toBe(200);
+    expect(await folder.json()).toMatchObject({ scope: "https://www.googleapis.com/auth/drive.file" });
+    const listed = await created.request("/api/drive/sandbox");
+    expect(await listed.json()).toMatchObject({ connected: true, files: [{ id: "file-1" }] });
+    const opened = await created.request("/api/drive/sandbox/files/file-1");
+    expect((await opened.json()) as { webViewLink?: string }).toMatchObject({ webViewLink: "https://drive.google.com/file/d/file-1" });
+    expect(fetchImpl).toHaveBeenCalled();
+    const urls = fetchImpl.mock.calls.map((call) => String(call[0]));
+    expect(urls.every((url) => url.startsWith("https://www.googleapis.com/drive/v3/files"))).toBe(true);
   });
 });
+
+function jsonResponse(body: unknown): Response {
+  return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+}

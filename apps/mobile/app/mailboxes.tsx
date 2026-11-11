@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { HOSTINGER_DEFERRED_COPY, OAUTH_UNCONFIGURED_COPY } from "@emailcapain/domain";
+import { IMAP_PRESETS, OAUTH_UNCONFIGURED_COPY } from "@emailcapain/domain";
 import { disconnectMailbox, loadWorkspace, unconfiguredWorkspace, type WorkspaceSnapshot } from "../src/api/client";
 import { mobileTheme } from "../src/brand/theme";
 
@@ -19,7 +19,7 @@ export default function Mailboxes() {
         <View key={`${mailbox.provider}-${mailbox.id ?? mailbox.emailAddress}`} style={styles.card}>
           <Text style={styles.provider}>{mailbox.provider}</Text>
           <Text style={styles.copy}>{mailbox.emailAddress}</Text>
-          {mailbox.provider === "hostinger" ? <Text style={styles.copy}>{HOSTINGER_DEFERRED_COPY}</Text> : null}
+          {mailbox.provider === "hostinger" ? <Text style={styles.copy}>{IMAP_PRESETS.hostinger.instructions}</Text> : null}
           {mailbox.connectionState === "connected" && mailbox.id ? (
             <Pressable onPress={() => void disconnectMailbox(globalThis.fetch.bind(globalThis), mailbox.id!)}>
               <Text style={styles.action}>Disconnect</Text>

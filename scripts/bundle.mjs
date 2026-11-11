@@ -18,7 +18,7 @@ await build({
   platform: "neutral",
   target: "es2022",
   outfile: `${out}/worker/index.js`,
-  external: ["cloudflare:workers"],
+  external: ["cloudflare:workers", "cloudflare:sockets"],
   logLevel: "info",
 });
 

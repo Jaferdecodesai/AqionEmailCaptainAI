@@ -79,13 +79,18 @@ export type WorkspaceStore = {
   insertDraft(row: DraftMeta): Promise<void>;
   listDrafts(workspaceId: string, mailboxId: string): Promise<DraftMeta[]>;
   listDocuments(workspaceId: string): Promise<DocumentRow[]>;
+  getDocument(workspaceId: string, id: string): Promise<DocumentRow | null>;
   insertDocument(row: DocumentRow): Promise<void>;
+  updateDocument(row: DocumentRow): Promise<void>;
+  listDriveFiles(workspaceId: string): Promise<{ id: string; name: string; mimeType: string; webViewLink: string | null }[]>;
+  insertDriveFile(row: { id: string; workspaceId: string; name: string; mimeType: string; webViewLink: string | null; createdAt: string }): Promise<void>;
   upsertUser(row: { id: string; workspaceId: string; username: string; accountEmail: string; passwordHash: string | null; createdAt: string }): Promise<void>;
   findUserByUsername(username: string): Promise<{ id: string; workspaceId: string; username: string; accountEmail: string; passwordHash: string | null } | null>;
   listUsers(workspaceId: string): Promise<{ id: string; accountEmail: string }[]>;
   putChallenge(row: { id: string; username: string; challenge: string; kind: string; expiresAt: string }): Promise<void>;
   takeChallenge(username: string, kind: string): Promise<{ challenge: string } | null>;
   putCredential(row: { credentialId: string; userId: string; publicKey: string; createdAt: string }): Promise<void>;
+  listCredentials(userId: string): Promise<{ credentialId: string }[]>;
   putCredentialHealth(row: { mailboxId: string; workspaceId: string; expiresAt: string | null; status: string; notifiedFor: string | null }): Promise<void>;
   listCredentialHealth(workspaceId: string): Promise<{ mailboxId: string; expiresAt: string | null; status: string; notifiedFor: string | null }[]>;
   enqueueNotice(row: { id: string; workspaceId: string; channel: string; destination: string; subject: string; body: string; createdAt: string }): Promise<void>;
@@ -141,6 +146,7 @@ export function createMemoryStore(): WorkspaceStore {
   }[] = [];
   const notifications = new Set<string>();
   const waitlist: { email: string; createdAt: string }[] = [];
+  const driveFiles: { id: string; workspaceId: string; name: string; mimeType: string; webViewLink: string | null; createdAt: string }[] = [];
 
   return {
     async ensureWorkspace(id) {
@@ -198,6 +204,19 @@ export function createMemoryStore(): WorkspaceStore {
     async insertDocument(row) {
       documents.push(row);
     },
+    async getDocument(workspaceId, id) {
+      return documents.find((row) => row.workspaceId === workspaceId && row.id === id) ?? null;
+    },
+    async updateDocument(row) {
+      const index = documents.findIndex((item) => item.id === row.id && item.workspaceId === row.workspaceId);
+      if (index >= 0) documents[index] = row;
+    },
+    async listDriveFiles(workspaceId) {
+      return driveFiles.filter((row) => row.workspaceId === workspaceId).map((row) => ({ id: row.id, name: row.name, mimeType: row.mimeType, webViewLink: row.webViewLink }));
+    },
+    async insertDriveFile(row) {
+      driveFiles.push(row);
+    },
     async upsertUser(row) {
       users.set(row.username, row);
     },
@@ -218,6 +237,9 @@ export function createMemoryStore(): WorkspaceStore {
     },
     async putCredential(row) {
       credentials.push(row);
+    },
+    async listCredentials(userId) {
+      return credentials.filter((row) => row.userId === userId).map((row) => ({ credentialId: row.credentialId }));
     },
     async putCredentialHealth(row) {
       const index = health.findIndex((item) => item.mailboxId === row.mailboxId);

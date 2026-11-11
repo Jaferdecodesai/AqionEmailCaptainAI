@@ -7,6 +7,7 @@ describe("imap providers", () => {
     expect(imapPreset("icloud")?.host).toBe("imap.mail.me.com");
     expect(imapPreset("zoho")?.instructions).toContain("application-specific password");
     expect(imapPreset("aol")?.host).toBe("imap.aol.com");
+    expect(imapPreset("hostinger")).toMatchObject({ host: "imap.hostinger.com", port: 993, tls: true, draftsFolder: "Drafts" });
     expect(imapPreset("imap")?.instructions).toContain("never used to send");
     expect(imapPreset("gmail")).toBeNull();
   });

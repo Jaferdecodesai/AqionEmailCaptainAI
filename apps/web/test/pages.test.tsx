@@ -25,7 +25,7 @@ describe("honest pages", () => {
   it("names EmailCaptain and shows the charging banner without a pay button", () => {
     render(<LandingPage />);
     expect(screen.getByText(PRODUCT_NAME)).toBeTruthy();
-    expect(screen.getByRole("heading", { name: /you still hit send/i })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /agentic ai/i })).toBeTruthy();
     render(<BillingPage />);
     expect(screen.getByText(CHARGING_BANNER)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /pay|subscribe|charged/i })).toBeNull();
@@ -43,7 +43,8 @@ describe("honest pages", () => {
       />,
     );
     expect(screen.getByText(PREVIEW_CONNECT_BANNER)).toBeTruthy();
-    expect(screen.getByText("Hostinger · Coming later")).toBeTruthy();
+    expect(screen.getByText(/imap\.hostinger\.com port 993 with TLS/)).toBeTruthy();
+    expect(screen.queryByText("Coming later")).toBeNull();
     expect(screen.getByText(ADMIN_CONSENT_COPY)).toBeTruthy();
     expect(screen.queryByText(/^Connected as/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Connect Gmail" })).toBeNull();

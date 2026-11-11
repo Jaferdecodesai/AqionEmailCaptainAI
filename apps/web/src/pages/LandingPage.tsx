@@ -2,17 +2,22 @@ import { useState } from "react";
 import { PREVIEW_CONNECT_BANNER, PRODUCT_NAME } from "@emailcapain/domain";
 import { GraffitiEmblem } from "../brand/GraffitiEmblem";
 
-const EXAMPLES = [
-  { subject: "Example · Invoice from Acme", chip: "Needs reply" },
-  { subject: "Example · Weekly digest", chip: "Newsletters" },
-  { subject: "Example · Sign-in alert", chip: "Notifications" },
-];
+const CATEGORIES = [
+  { id: "needs_reply", label: "Needs reply", subject: "Example · Invoice from Acme", from: "Example · billing@acme.test", detail: "Someone is waiting on a reply." },
+  { id: "important", label: "Important", subject: "Example · Contract signature", from: "Example · legal@northwind.test", detail: "Keep this near the top." },
+  { id: "later", label: "Later", subject: "Example · Conference notes", from: "Example · events@summit.test", detail: "Open this when you have time." },
+  { id: "newsletters", label: "Newsletters", subject: "Example · Weekly digest", from: "Example · news@digest.test", detail: "Regular mail you did not ask to answer." },
+  { id: "notifications", label: "Notifications", subject: "Example · Sign-in alert", from: "Example · security@accounts.test", detail: "An alert, not a conversation." },
+  { id: "junk", label: "Junk check", subject: "Example · You have won", from: "Example · prizes@unknown.test", detail: "Parked in Trash. Undo brings it back." },
+] as const;
 
 export function LandingPage(props: {
   onNavigate?: (path: string) => void;
   signInConfigured?: boolean;
   onWaitlist?: (email: string) => void;
 }) {
+  const [category, setCategory] = useState<(typeof CATEGORIES)[number]["id"]>("needs_reply");
+  const selected = CATEGORIES.find((item) => item.id === category) ?? CATEGORIES[0];
   const [email, setEmail] = useState("");
   const [queued, setQueued] = useState(false);
   const go = (path: string) => (event: { preventDefault(): void }) => {
@@ -47,24 +52,30 @@ export function LandingPage(props: {
       <section className="hero">
         <div>
           <p className="eyebrow">For mailboxes you already control</p>
-          <h1 className="display">Triage your inbox. You still hit send.</h1>
-          <p className="lede">EmailCaptain AI sorts what matters, parks junk you can undo, and saves the reply in Gmail or Outlook. You review and send it there.</p>
+          <h1 className="display">Handle your emails using agentic AI.</h1>
+          <p className="lede">EmailCaptain AI scans your emails, sorts them by priority, drafts replies, creates documents and checks your junk folder so important mail is never missed.</p>
           <div className="hero-actions">
             <a className="btn btn-primary" href="#waitlist">Join the waitlist</a>
             <a className="btn btn-secondary" href="/inbox" onClick={go("/inbox")}>Open workspace</a>
           </div>
           <p className="trust"><span>Never sends for you</span><span>Free during preview</span><span>We don't store email bodies</span></p>
         </div>
-        <aside className="preview-card" aria-label="Sample data, not a live mailbox">
-          <div className="preview-kicker">Sample data · not a live mailbox</div>
-          {EXAMPLES.map((row) => (
-            <div className="preview-row" key={row.subject}>
-              <strong>{row.subject}</strong>
-              <span className="chip">Example · {row.chip}</span>
-            </div>
+      </section>
+      <section className="category-demo" id="categories" aria-label="Sample data, not a live mailbox">
+        <div className="preview-kicker">Sample data · not a live mailbox</div>
+        <div className="category-tabs" role="tablist">
+          {CATEGORIES.map((item) => (
+            <button key={item.id} type="button" role="tab" aria-selected={category === item.id} onClick={() => setCategory(item.id)}>
+              {item.label}
+            </button>
           ))}
-          <p className="muted">Example mail only. Nothing here is from a mailbox.</p>
-        </aside>
+        </div>
+        <article className="preview-card">
+          <p className="chip">Example</p>
+          <h2>{selected.subject}</h2>
+          <p>{selected.from}</p>
+          <p className="muted">{selected.detail}</p>
+        </article>
       </section>
       <section className="workflow" id="workflow" aria-label="How it works">
         <article className="flow-card">
@@ -91,6 +102,11 @@ export function LandingPage(props: {
           <p>You review and send it from Gmail or Outlook. EmailCaptain AI has no send button.</p>
           <p className="example"><button type="button" disabled>Send in Gmail or Outlook</button> <span>Disabled: EmailCaptain AI does not send.</span> <span className="chip">Example</span></p>
         </article>
+      </section>
+      <section className="doc-section" id="documents" aria-label="Documents">
+        <h2>Create and edit the file, then attach it.</h2>
+        <p>PDF, DOCX, and XLSX are built in the workspace. You can edit the text, save it again, download the file, and attach it to a draft. Each new file counts toward the monthly document quota. Saving an edit does not count again. Nothing is sent.</p>
+        <a className="btn btn-primary" href="/documents" onClick={go("/documents")}>Open the document editor</a>
       </section>
       <section className="trust-strip" id="your-call">
         <h2>Your mailbox, your call.</h2>

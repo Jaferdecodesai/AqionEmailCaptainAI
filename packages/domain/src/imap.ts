@@ -1,9 +1,10 @@
-export type ImapProviderId = "yahoo" | "icloud" | "zoho" | "aol" | "imap";
+export type ImapProviderId = "yahoo" | "icloud" | "zoho" | "aol" | "hostinger" | "imap";
 
 export type ImapPreset = {
   provider: ImapProviderId;
   host: string;
   port: number;
+  tls: true;
   smtpHost: string;
   smtpPort: number;
   draftsFolder: string;
@@ -15,6 +16,7 @@ export const IMAP_PRESETS: Record<ImapProviderId, ImapPreset> = {
     provider: "yahoo",
     host: "imap.mail.yahoo.com",
     port: 993,
+    tls: true,
     smtpHost: "smtp.mail.yahoo.com",
     smtpPort: 465,
     draftsFolder: "Draft",
@@ -25,6 +27,7 @@ export const IMAP_PRESETS: Record<ImapProviderId, ImapPreset> = {
     provider: "icloud",
     host: "imap.mail.me.com",
     port: 993,
+    tls: true,
     smtpHost: "smtp.mail.me.com",
     smtpPort: 587,
     draftsFolder: "Drafts",
@@ -35,6 +38,7 @@ export const IMAP_PRESETS: Record<ImapProviderId, ImapPreset> = {
     provider: "zoho",
     host: "imap.zoho.com",
     port: 993,
+    tls: true,
     smtpHost: "smtp.zoho.com",
     smtpPort: 465,
     draftsFolder: "Drafts",
@@ -45,16 +49,29 @@ export const IMAP_PRESETS: Record<ImapProviderId, ImapPreset> = {
     provider: "aol",
     host: "imap.aol.com",
     port: 993,
+    tls: true,
     smtpHost: "smtp.aol.com",
     smtpPort: 465,
     draftsFolder: "Drafts",
     instructions:
       "In AOL Account Security, create an app password and paste that password here. Do not use your AOL account password. AOL IMAP is imap.aol.com port 993.",
   },
+  hostinger: {
+    provider: "hostinger",
+    host: "imap.hostinger.com",
+    port: 993,
+    tls: true,
+    smtpHost: "smtp.hostinger.com",
+    smtpPort: 465,
+    draftsFolder: "Drafts",
+    instructions:
+      "In hPanel, open Emails and use that mailbox password. Hostinger does not issue a separate app password. IMAP is imap.hostinger.com port 993 with TLS. The password is stored only as server-side ciphertext. SMTP is never used to send.",
+  },
   imap: {
     provider: "imap",
     host: "",
     port: 993,
+    tls: true,
     smtpHost: "",
     smtpPort: 465,
     draftsFolder: "Drafts",
@@ -64,7 +81,7 @@ export const IMAP_PRESETS: Record<ImapProviderId, ImapPreset> = {
 };
 
 export function imapPreset(provider: string): ImapPreset | null {
-  if (provider === "yahoo" || provider === "icloud" || provider === "zoho" || provider === "aol" || provider === "imap") {
+  if (provider === "yahoo" || provider === "icloud" || provider === "zoho" || provider === "aol" || provider === "hostinger" || provider === "imap") {
     return IMAP_PRESETS[provider];
   }
   return null;

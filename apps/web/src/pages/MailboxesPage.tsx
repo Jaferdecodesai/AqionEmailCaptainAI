@@ -11,8 +11,8 @@ export type MailboxView = {
 const NAMES: Record<string, string> = {
   gmail: "Gmail",
   outlook: "Outlook",
-  hostinger: "Hostinger",
   yahoo: "Yahoo",
+  hostinger: "Hostinger",
   icloud: "iCloud",
   zoho: "Zoho",
   aol: "AOL",
@@ -75,7 +75,6 @@ export function MailboxesPage(props: {
           </article>
         );
       })}
-      <p className="muted coming-later">Hostinger · Coming later</p>
       <h2>App password</h2>
       <p className="muted">Yahoo, iCloud, Zoho, AOL, and other IMAP mailboxes use an app password. It is sent once and is not kept in this browser.</p>
       {(Object.keys(IMAP_PRESETS) as ImapProviderId[]).map((provider) => (
@@ -137,13 +136,14 @@ function ImapForm(props: {
       <ProviderMark provider={props.provider} />
       <div>
         <strong>{nameOf(props.provider)}</strong>
+        <p>Port {preset.port} · TLS</p>
         <p>{preset.instructions}</p>
       </div>
       <div>
         <input aria-label={`${nameOf(props.provider)} email`} autoComplete="username" value={emailAddress} onChange={(event) => setEmailAddress(event.target.value)} />
         {props.provider === "imap" ? <input aria-label="IMAP host" value={host} onChange={(event) => setHost(event.target.value)} /> : null}
-        <input aria-label={`${nameOf(props.provider)} app password`} autoComplete="current-password" type="password" value={appPassword} onChange={(event) => setAppPassword(event.target.value)} />
-        <button className="btn btn-primary" type="submit">Save {nameOf(props.provider)} app password</button>
+        <input aria-label={props.provider === "hostinger" ? "Hostinger mailbox password" : `${nameOf(props.provider)} app password`} autoComplete="current-password" type="password" value={appPassword} onChange={(event) => setAppPassword(event.target.value)} />
+        <button className="btn btn-primary" type="submit">{props.provider === "hostinger" ? "Save Hostinger mailbox password" : `Save ${nameOf(props.provider)} app password`}</button>
       </div>
     </form>
   );

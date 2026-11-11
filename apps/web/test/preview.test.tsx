@@ -40,7 +40,8 @@ describe("api-backed preview", () => {
     expect(screen.queryByLabelText("Draft text")).toBeNull();
     fireEvent.click(screen.getByRole("link", { name: "Mailboxes" }));
     expect(screen.getAllByText(PREVIEW_CONNECT_BANNER).length).toBeGreaterThan(0);
-    expect(screen.getByText("Hostinger · Coming later")).toBeTruthy();
+    expect(screen.getByText(/imap\.hostinger\.com port 993 with TLS/)).toBeTruthy();
+    expect(screen.queryByText("Coming later")).toBeNull();
     expect(screen.queryByRole("button", { name: "Connect Gmail" })).toBeNull();
     expect(screen.queryByText(/^Connected as/)).toBeNull();
     fireEvent.click(screen.getByRole("link", { name: "Settings" }));

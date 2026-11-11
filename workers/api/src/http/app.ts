@@ -35,6 +35,8 @@ export function createApp(input: {
   verifyOutlookHook?: (request: Request) => Promise<boolean> | boolean;
   ingest?: { send(job: IngestJob): Promise<void> };
   rateHits?: Map<string, number[]>;
+  imapSession?: import("../providers/imapWire").ImapSession;
+  driveAccessToken?: string;
 }): Hono {
   assertNoSendRoute(API_ROUTES);
   const app = new Hono();
@@ -55,6 +57,7 @@ export function createApp(input: {
     verifyOutlookHook: input.verifyOutlookHook,
     ingest: input.ingest,
     rateHits: input.rateHits,
+    imapSession: input.imapSession,
   });
   app.get("/api/health", (c) => c.json({ ok: true, product: PRODUCT_NAME }));
   app.get("/api/session", (c) => {
@@ -138,7 +141,25 @@ export function createApp(input: {
     if (kind === "webauthn.create") {
       if (!body.credentialId || !body.publicKey) return c.json({ error: "Passkey fields are required." }, 400);
       await store.putCredential({ credentialId: body.credentialId, userId: user.id, publicKey: body.publicKey, createdAt: now() });
+    } else if ((await store.listCredentials(user.id)).length === 0) {
+      return c.json({ error: "Passkey was not found." }, 404);
     }
+    return c.json({ username: user.username, workspaceId: user.workspaceId, passwordStored: false });
+  });
+  app.post("/api/auth/login", async (c) => {
+    const workspaceId = devWorkspace();
+    if (!workspaceId) return c.json({ error: SIGN_IN_UNCONFIGURED_COPY }, 409);
+    const body = (await c.req.json().catch(() => ({}))) as { username?: string; password?: string };
+    const user = body.username ? await store.findUserByUsername(body.username) : null;
+    if (!user?.passwordHash || !body.password) return c.json({ error: "Account was not found." }, 404);
+    const [saltText, hashText] = user.passwordHash.split(".");
+    if (!saltText || !hashText) return c.json({ error: "Account was not found." }, 404);
+    const salt = Uint8Array.from(atob(saltText), (char) => char.charCodeAt(0));
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(body.password), "PBKDF2", false, ["deriveBits"]);
+    const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: 10000, hash: "SHA-256" }, key, 256));
+    let binary = "";
+    for (const byte of bits) binary += String.fromCharCode(byte);
+    if (btoa(binary) !== hashText) return c.json({ error: "Account was not found." }, 404);
     return c.json({ username: user.username, workspaceId: user.workspaceId, passwordStored: false });
   });
 
@@ -208,14 +229,72 @@ export function createApp(input: {
     return c.json({ banners, queued, mailboxSend: false });
   });
 
-  app.get("/api/drive/sandbox", async (c) => {
+  const driveScope = "https://www.googleapis.com/auth/drive.file";
+  async function driveGate(c: { json: (body: unknown, status?: number) => Response }) {
     const workspaceId = devWorkspace();
-    if (!workspaceId) return c.json({ error: SIGN_IN_UNCONFIGURED_COPY }, 409);
+    if (!workspaceId) return { response: c.json({ error: SIGN_IN_UNCONFIGURED_COPY }, 409) };
     const account = await store.ensureWorkspace(workspaceId);
-    if (account.cap < 2) return c.json({ error: "plan_required", scope: "https://www.googleapis.com/auth/drive.file" }, 409);
-    const scope = "https://www.googleapis.com/auth/drive.file";
-    if (!input.env.GOOGLE_DRIVE_CLIENT_ID) return c.json({ configured: false, scope, error: "Google Drive is not configured." });
-    return c.json({ configured: true, scope, clientId: input.env.GOOGLE_DRIVE_CLIENT_ID });
+    if (account.cap < 2) return { response: c.json({ error: "plan_required", scope: driveScope }, 409) };
+    if (!input.env.GOOGLE_DRIVE_CLIENT_ID && !input.driveAccessToken) return { workspaceId, unconfigured: true as const };
+    return { workspaceId, unconfigured: false as const };
+  }
+  app.get("/api/drive/sandbox", async (c) => {
+    const gate = await driveGate(c);
+    if ("response" in gate && gate.response) return gate.response;
+    if (gate.unconfigured) return c.json({ configured: false, connected: false, scope: driveScope, files: [], error: "Google Drive is not configured." });
+    const files = await store.listDriveFiles(gate.workspaceId);
+    if (!input.driveAccessToken) {
+      const origin = input.env.PUBLIC_APP_ORIGIN ?? "";
+      const authorizeUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${encodeURIComponent(input.env.GOOGLE_DRIVE_CLIENT_ID ?? "")}&response_type=code&scope=${encodeURIComponent(driveScope)}&redirect_uri=${encodeURIComponent(`${origin}/api/drive/sandbox/callback`)}`;
+      return c.json({ configured: true, connected: false, scope: driveScope, files, authorizeUrl });
+    }
+    return c.json({ configured: true, connected: true, scope: driveScope, files });
+  });
+  app.post("/api/drive/sandbox/start", async (c) => {
+    const gate = await driveGate(c);
+    if ("response" in gate && gate.response) return gate.response;
+    if (gate.unconfigured || !input.env.GOOGLE_DRIVE_CLIENT_ID) return c.json({ configured: false, error: "Google Drive is not configured." }, 409);
+    const origin = input.env.PUBLIC_APP_ORIGIN ?? "";
+    return c.json({
+      configured: true,
+      scope: driveScope,
+      authorizeUrl: `https://accounts.google.com/o/oauth2/v2/auth?client_id=${encodeURIComponent(input.env.GOOGLE_DRIVE_CLIENT_ID)}&response_type=code&scope=${encodeURIComponent(driveScope)}&redirect_uri=${encodeURIComponent(`${origin}/api/drive/sandbox/callback`)}`,
+    });
+  });
+  app.post("/api/drive/sandbox/files", async (c) => {
+    const gate = await driveGate(c);
+    if ("response" in gate && gate.response) return gate.response;
+    if (gate.unconfigured || !input.driveAccessToken) return c.json({ configured: Boolean(input.env.GOOGLE_DRIVE_CLIENT_ID), connected: false, error: "Google Drive is not configured." }, 409);
+    const body = (await c.req.json().catch(() => ({}))) as { name?: string; mimeType?: string; parentId?: string };
+    if (!body.name || !body.mimeType) return c.json({ error: "File fields are required." }, 400);
+    const response = await fetchImpl("https://www.googleapis.com/drive/v3/files?fields=id,name,mimeType,webViewLink", {
+      method: "POST",
+      headers: { authorization: `Bearer ${input.driveAccessToken}`, "content-type": "application/json" },
+      body: JSON.stringify({ name: body.name, mimeType: body.mimeType, parents: body.parentId ? [body.parentId] : undefined }),
+    });
+    if (!response.ok) return c.json({ error: "Google Drive request failed." }, 502);
+    const created = (await response.json()) as { id?: string; name?: string; mimeType?: string; webViewLink?: string };
+    if (!created.id) return c.json({ error: "Google Drive request failed." }, 502);
+    await store.insertDriveFile({
+      id: created.id,
+      workspaceId: gate.workspaceId,
+      name: created.name ?? body.name,
+      mimeType: created.mimeType ?? body.mimeType,
+      webViewLink: created.webViewLink ?? null,
+      createdAt: now(),
+    });
+    return c.json({ id: created.id, name: created.name ?? body.name, mimeType: created.mimeType ?? body.mimeType, webViewLink: created.webViewLink ?? null, scope: driveScope });
+  });
+  app.get("/api/drive/sandbox/files/:id", async (c) => {
+    const gate = await driveGate(c);
+    if ("response" in gate && gate.response) return gate.response;
+    if (gate.unconfigured || !input.driveAccessToken) return c.json({ error: "Google Drive is not configured." }, 409);
+    const response = await fetchImpl(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(c.req.param("id"))}?fields=id,name,mimeType,webViewLink`, {
+      headers: { authorization: `Bearer ${input.driveAccessToken}` },
+    });
+    if (!response.ok) return c.json({ error: "Google Drive request failed." }, 502);
+    const file = (await response.json()) as { id?: string; name?: string; webViewLink?: string };
+    return c.json({ id: file.id, name: file.name, webViewLink: file.webViewLink ?? null, scope: driveScope });
   });
 
   app.get("/api/billing", (c) =>
