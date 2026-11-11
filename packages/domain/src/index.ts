@@ -13,3 +13,4 @@ export * from "./labels";
 export * from "./states";
 export * from "./sync";
 export * from "./inbox";
+export * from "./imap";

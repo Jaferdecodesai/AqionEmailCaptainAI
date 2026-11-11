@@ -1,7 +1,7 @@
 export type MailboxAccount = {
   id: string;
   workspaceId: string;
-  provider: "gmail" | "outlook" | "hostinger";
+  provider: "gmail" | "outlook" | "hostinger" | "yahoo" | "icloud" | "zoho" | "aol" | "imap";
   emailAddress: string;
   connectionState: string;
   refreshTokenCiphertext: string | null;

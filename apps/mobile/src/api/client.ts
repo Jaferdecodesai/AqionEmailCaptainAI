@@ -6,7 +6,7 @@ import {
 
 export type MailboxSnapshot = {
   id?: string;
-  provider: "gmail" | "outlook" | "hostinger";
+  provider: "gmail" | "outlook" | "hostinger" | "yahoo" | "icloud" | "zoho" | "aol" | "imap";
   connectionState: string;
   emailAddress: string;
 };

@@ -215,6 +215,9 @@ export function App() {
                 if (!mailbox.id) return;
                 void postJson(fetch, `/api/mailboxes/${mailbox.id}/disconnect`).then(() => loadWorkspace(fetch).then(setSnapshot));
               }}
+              onImap={(input) => {
+                void postJson(fetch, "/api/mailboxes/imap", input).then(() => loadWorkspace(fetch).then(setSnapshot));
+              }}
             />
           ) : null}
           {route === "/settings" ? (

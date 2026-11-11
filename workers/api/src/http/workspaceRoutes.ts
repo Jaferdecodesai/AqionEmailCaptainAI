@@ -1,4 +1,5 @@
 import {
+  imapPreset,
   categoryFromLabels,
   DRAFT_UNDO_SUPPORTED,
   isProtectedMessage,
@@ -22,6 +23,8 @@ import {
   scheduleReminder,
   attachmentContentType,
   attachmentFilename,
+  smtpProbeCommands,
+  assertSmtpProbe,
   type IngestJob,
 } from "@emailcapain/domain";
 import type { Context, Hono } from "hono";
@@ -419,6 +422,45 @@ export function registerWorkspaceRoutes(app: RouteApp, ctx: RouteContext): void 
     });
     return c.json({ mailboxId: id, connectionState: "connected", emailAddress: exchanged.emailAddress });
   }
+
+  app.post("/api/mailboxes/imap", async (c) => {
+    const blocked = denied(c);
+    if (blocked) return blocked;
+    if (!ctx.tokenKey) return c.json({ error: "Credential encryption is not configured." }, 409);
+    const body = (await c.req.json().catch(() => ({}))) as {
+      provider?: string;
+      emailAddress?: string;
+      appPassword?: string;
+      host?: string;
+    };
+    const preset = imapPreset(body.provider ?? "");
+    if (!preset || !body.emailAddress || !body.appPassword) return c.json({ error: "IMAP fields are required." }, 400);
+    const host = preset.host || body.host || "";
+    if (!host) return c.json({ error: "IMAP host is required." }, 400);
+    assertSmtpProbe(smtpProbeCommands());
+    const workspace = workspaceId(c)!;
+    await ctx.store.ensureWorkspace(workspace);
+    const id = crypto.randomUUID();
+    await ctx.store.insertMailbox({
+      id,
+      workspaceId: workspace,
+      provider: preset.provider,
+      emailAddress: body.emailAddress,
+      connectionState: "connected",
+      refreshTokenCiphertext: await encryptRefreshToken(body.appPassword, ctx.tokenKey),
+      scopes: `imap:${host}:${preset.port}:${preset.draftsFolder}`,
+      historyCursor: null,
+      deltaLink: null,
+    });
+    return c.json({
+      mailboxId: id,
+      provider: preset.provider,
+      connectionState: "connected",
+      emailAddress: body.emailAddress,
+      instructions: preset.instructions,
+      passwordStored: false,
+    });
+  });
 
   app.post("/api/mailboxes/:id/disconnect", async (c) => {
     const blocked = denied(c);

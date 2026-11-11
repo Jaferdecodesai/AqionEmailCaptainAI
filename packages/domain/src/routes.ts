@@ -6,6 +6,7 @@ export const API_ROUTES = [
   { method: "POST", path: "/api/mailboxes/gmail/start" },
   { method: "GET", path: "/api/mailboxes/gmail/callback" },
   { method: "POST", path: "/api/mailboxes/outlook/start" },
+  { method: "POST", path: "/api/mailboxes/imap" },
   { method: "GET", path: "/api/mailboxes/outlook/callback" },
   { method: "POST", path: "/api/mailboxes/:id/disconnect" },
   { method: "GET", path: "/api/mailboxes/:id/messages" },

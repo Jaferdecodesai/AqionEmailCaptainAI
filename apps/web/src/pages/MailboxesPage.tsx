@@ -1,8 +1,9 @@
-import { ADMIN_CONSENT_COPY, HOSTINGER_DEFERRED_COPY, OAUTH_UNCONFIGURED_COPY } from "@emailcapain/domain";
+import { useState } from "react";
+import { ADMIN_CONSENT_COPY, HOSTINGER_DEFERRED_COPY, IMAP_PRESETS, OAUTH_UNCONFIGURED_COPY, type ImapProviderId } from "@emailcapain/domain";
 
 export type MailboxView = {
   id?: string;
-  provider: "gmail" | "outlook" | "hostinger";
+  provider: "gmail" | "outlook" | "hostinger" | ImapProviderId;
   connectionState: string;
   emailAddress: string;
 };
@@ -12,6 +13,7 @@ export function MailboxesPage(props: {
   mailboxes: MailboxView[];
   onConnect?: (provider: "gmail" | "outlook") => void;
   onDisconnect?: (mailbox: MailboxView) => void;
+  onImap?: (input: { provider: ImapProviderId; emailAddress: string; appPassword: string; host?: string }) => void;
 }) {
   return (
     <section>
@@ -30,14 +32,14 @@ export function MailboxesPage(props: {
             {mailbox.provider === "hostinger" ? <p>{HOSTINGER_DEFERRED_COPY}</p> : null}
             {mailbox.connectionState === "admin_consent_required" ? <p>{ADMIN_CONSENT_COPY}</p> : null}
             {mailbox.connectionState === "connected" ? <p>Connected</p> : null}
-            {mailbox.provider !== "hostinger" && mailbox.connectionState !== "connected" ? (
-              <button
-                type="button"
-                className="solid"
-                disabled={props.oauthMode !== "configured"}
-                onClick={() => props.onConnect?.(mailbox.provider as "gmail" | "outlook")}
-              >
-                {mailbox.provider === "gmail" ? "Connect Gmail" : "Connect Outlook"}
+            {mailbox.provider === "gmail" && mailbox.connectionState !== "connected" ? (
+              <button type="button" className="solid" disabled={props.oauthMode !== "configured"} onClick={() => props.onConnect?.("gmail")}>
+                Connect Gmail
+              </button>
+            ) : null}
+            {mailbox.provider === "outlook" && mailbox.connectionState !== "connected" ? (
+              <button type="button" className="solid" disabled={props.oauthMode !== "configured"} onClick={() => props.onConnect?.("outlook")}>
+                Connect Outlook
               </button>
             ) : null}
             {mailbox.connectionState === "connected" ? (
@@ -48,6 +50,44 @@ export function MailboxesPage(props: {
           </div>
         </article>
       ))}
+      <h2>App password</h2>
+      <p className="muted">Yahoo, iCloud, Zoho, AOL, and other IMAP mailboxes use an app password. The password is sent once and is not kept in this browser.</p>
+      {(Object.keys(IMAP_PRESETS) as ImapProviderId[]).map((provider) => (
+        <ImapForm key={provider} provider={provider} onImap={props.onImap} />
+      ))}
     </section>
+  );
+}
+
+function ImapForm(props: {
+  provider: ImapProviderId;
+  onImap?: (input: { provider: ImapProviderId; emailAddress: string; appPassword: string; host?: string }) => void;
+}) {
+  const preset = IMAP_PRESETS[props.provider];
+  const [emailAddress, setEmailAddress] = useState("");
+  const [appPassword, setAppPassword] = useState("");
+  const [host, setHost] = useState(preset.host);
+  return (
+    <form
+      className="row"
+      onSubmit={(event) => {
+        event.preventDefault();
+        props.onImap?.({ provider: props.provider, emailAddress, appPassword, host });
+        setAppPassword("");
+      }}
+    >
+      <div>
+        <strong>{props.provider}</strong>
+        <p>{preset.instructions}</p>
+      </div>
+      <div>
+        <input aria-label={`${props.provider} email`} autoComplete="username" value={emailAddress} onChange={(event) => setEmailAddress(event.target.value)} />
+        {props.provider === "imap" ? (
+          <input aria-label="IMAP host" value={host} onChange={(event) => setHost(event.target.value)} />
+        ) : null}
+        <input aria-label={`${props.provider} app password`} autoComplete="current-password" type="password" value={appPassword} onChange={(event) => setAppPassword(event.target.value)} />
+        <button className="solid" type="submit">Save {props.provider} app password</button>
+      </div>
+    </form>
   );
 }
