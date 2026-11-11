@@ -59,7 +59,7 @@ export function LandingPage(props: {
         <div className="hero-copy">
           <p className="pill"><i className="dot" />{PREVIEW_CONNECT_BANNER}</p>
           <p className="eyebrow">For mailboxes you already control</p>
-          <h1 className="display">Handle your emails using <em>agentic AI.</em></h1>
+          <h1 className="display">Automate Your Emails Using <em>Agentic AI</em></h1>
           <p className="lede">EmailCaptain AI scans your emails, sorts them by priority, drafts replies, creates documents and checks your junk folder so important mail is never missed.</p>
           <div className="hero-actions">
             <a className="btn btn-glow" href="#waitlist">Join the waitlist</a>

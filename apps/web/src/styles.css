@@ -147,7 +147,7 @@ button:focus-visible, a:focus-visible, input:focus, textarea:focus, select:focus
 .eyebrow { margin: 0; color: var(--dim); font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
 .night .eyebrow { color: var(--on-night-dim); }
 .display { margin: 0; font-size: 64px; line-height: 68px; font-weight: 500; letter-spacing: -0.045em; }
-.display em { font-style: normal; color: var(--violet); }
+.display em { font-style: normal; color: var(--violet); white-space: nowrap; }
 .lede { margin: 0; color: var(--ink-2); font-size: 18px; line-height: 28px; font-weight: 400; }
 .hero-actions, .trust { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .trust { margin: 0; color: var(--dim); font-size: 14px; line-height: 20px; gap: 16px; }
@@ -379,7 +379,7 @@ textarea { height: 240px; padding: 16px; line-height: 24px; resize: vertical; }
   .app-nav a { height: 36px; padding: 0 14px; background: #fff; border: 1px solid var(--line); color: var(--ink); }
   .app-nav a[aria-current="page"] { background: var(--violet-soft); border-color: var(--violet-line); color: var(--violet-ink); }
   .btn-open { height: 40px; min-height: 40px; padding: 0 16px; border-radius: var(--radius-sm); font-size: 14px; }
-  .display { font-size: 44px; line-height: 48px; letter-spacing: -0.04em; }
+  .display { font-size: 36px; line-height: 40px; letter-spacing: -0.04em; text-wrap: balance; }
   .h2, .screen-title, .workspace h2 { font-size: 30px; line-height: 36px; letter-spacing: -0.03em; }
   .lede { font-size: 17px; line-height: 26px; }
   .price { font-size: 40px; line-height: 44px; }
