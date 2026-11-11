@@ -1,0 +1,15 @@
+{
+  "name": "emailcapain",
+  "private": true,
+  "packageManager": "pnpm@10.33.4",
+  "scripts": {
+    "test": "pnpm -r --if-present test",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "build": "pnpm --filter @emailcapain/web build && node scripts/bundle.mjs",
+    "bundle": "node scripts/bundle.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.5",
+    "typescript": "~5.9.3"
+  }
+}

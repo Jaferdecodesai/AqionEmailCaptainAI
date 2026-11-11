@@ -1,0 +1,46 @@
+{
+  "name": "emailcaptain",
+  "main": "dist/emailcaptain/worker/index.js",
+  "compatibility_date": "2026-11-08",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "account_id": "80114e86d2b31e6086ffa21c0ecda3ec",
+  "vars": {
+    "ENVIRONMENT": "preview",
+    "AUTH_MODE": "unconfigured",
+    "OAUTH_MODE": "unconfigured",
+    "AI_DRAFTS_ENABLED": "false",
+    "SELF_SERVE_CAP_CHANGES": "false"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "emailcaptain-db",
+      "database_id": "224e6913-2725-46cc-bd79-83a66d1b7b6b",
+      "migrations_dir": "workers/api/migrations"
+    }
+  ],
+  "queues": {
+    "producers": [{ "binding": "INGEST", "queue": "emailcaptain-ingest" }],
+    "consumers": [{ "queue": "emailcaptain-ingest", "max_batch_size": 10, "max_retries": 3 }]
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "MAILBOX_LOCK",
+        "class_name": "MailboxLock"
+      }
+    ]
+  },
+  // SQLite namespace e3907757d30d4b25b35a66a808751173 already exists.
+  // Tag v1 is applied. Do not add another migration for MailboxLock.
+  "workflows": [
+    {
+      "name": "emailcaptain-sync",
+      "binding": "SYNC_WORKFLOW",
+      "class_name": "SyncWorkflow"
+    }
+  ],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MailboxLock"] }],
+  "triggers": { "crons": ["15 * * * *"] }
+}
