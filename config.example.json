@@ -1,0 +1,30 @@
+{
+  "accounts": [
+    {
+      "id": "gmail-personal",
+      "provider": "gmail",
+      "email": "you@gmail.com",
+      "app_password_env": "GMAIL_APP_PASSWORD"
+    },
+    {
+      "id": "hostinger-work",
+      "provider": "hostinger",
+      "email": "you@yourdomain.com",
+      "password_env": "HOSTINGER_MAIL_PASSWORD"
+    },
+    {
+      "id": "outlook-personal",
+      "provider": "outlook",
+      "email": "you@outlook.com",
+      "client_id_env": "OUTLOOK_CLIENT_ID",
+      "tenant": "common"
+    }
+  ],
+  "draft_categories": ["RECRUITER", "INVESTOR", "RFP_LEAD"],
+  "personas": {
+    "default": "Professional, concise, and specific. No placeholders. Match the sender's language.",
+    "RECRUITER": "Confirm interest and availability crisply. Ask for role scope, compensation band, and next step.",
+    "INVESTOR": "Be metric-driven and concise. Offer a short call. Do not invent traction numbers.",
+    "RFP_LEAD": "Confirm capability at a high level and ask for the full RFP scope, deadline, and evaluation criteria."
+  }
+}
