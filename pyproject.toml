@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "EmailCaptain AI MCP server and CLI for draft-only mailbox triage across Gmail, Hostinger, and Outlook."
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = "MIT"
 authors = [{ name = "EmailCaptain AI" }]
 keywords = ["mcp", "email", "gmail", "outlook", "hostinger", "triage"]
 dependencies = [
@@ -25,8 +25,8 @@ emailcaptain-mcp = "emailcaptain_mcp.__main__:main"
 emailcaptain = "emailcaptain_mcp.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/Jaferdecodesai/EmailCapainAI"
-Repository = "https://github.com/Jaferdecodesai/EmailCapainAI"
+Homepage = "https://github.com/Jaferdecodesai/AqionEmailCaptainAI"
+Repository = "https://github.com/Jaferdecodesai/AqionEmailCaptainAI"
 
 [tool.setuptools.packages.find]
 where = ["src"]

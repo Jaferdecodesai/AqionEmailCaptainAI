@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 PRODUCT_NAME = "EmailCaptain AI"
-GITHUB_REPOSITORY = "Jaferdecodesai/EmailCapainAI"
+GITHUB_REPOSITORY = "Jaferdecodesai/AqionEmailCaptainAI"
 
 GMAIL_IMAP_HOST = "imap.gmail.com"
 GMAIL_IMAP_PORT = 993

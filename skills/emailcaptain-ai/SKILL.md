@@ -12,6 +12,8 @@ metadata:
 
 EmailCaptain AI fetches mail, lets **you** classify and draft, and saves replies into the mailbox Drafts folder for 1-click human review. It never sends, never deletes, and never needs a paid model key.
 
+Canonical repository: [https://github.com/Jaferdecodesai/AqionEmailCaptainAI](https://github.com/Jaferdecodesai/AqionEmailCaptainAI)
+
 Read [the client setup guide](references/clients.md) when MCP is not connected yet. Read [the provider setup guide](references/providers.md) when Gmail, Hostinger, or Outlook is not configured yet.
 
 ## Safety rules
