@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "emailcaptain-mcp"
+version = "0.1.0"
+description = "EmailCaptain AI MCP server and CLI for draft-only mailbox triage across Gmail, Hostinger, and Outlook."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [{ name = "EmailCaptain AI" }]
+keywords = ["mcp", "email", "gmail", "outlook", "hostinger", "triage"]
+dependencies = [
+  "mcp>=2.0,<3",
+  "msal>=1.28",
+  "pydantic>=2.12",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "pytest-asyncio>=0.23"]
+
+[project.scripts]
+emailcaptain-mcp = "emailcaptain_mcp.__main__:main"
+emailcaptain = "emailcaptain_mcp.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/Jaferdecodesai/AqionEmailCaptainAI"
+Repository = "https://github.com/Jaferdecodesai/AqionEmailCaptainAI"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+emailcaptain_mcp = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["src"]

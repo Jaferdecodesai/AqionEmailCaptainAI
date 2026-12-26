@@ -1,0 +1,21 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+dist/
+build/
+
+# Local EmailCaptain AI secrets and state — never commit
+.env
+.env.*
+emailcaptain.config.json
+.emailcaptain/
+*.sqlite
+*.sqlite-journal
+
+# OS
+.DS_Store
